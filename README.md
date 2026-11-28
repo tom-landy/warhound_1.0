@@ -112,13 +112,14 @@ Several agents work on this at once, so:
   `tools/feedcheck/overcast-sample.opml` belongs in the repo.
 - **Apple-side setup (done, for reference):** App IDs `com.warhound.orbit` (iCloud with
   `iCloud.com.warhound.orbit`, Push Notifications, App Groups, CarPlay Audio), `com.warhound.orbit.widgets`
-  (App Groups) and `com.warhound.orbit.watchkitapp`; App Group `group.com.warhound.orbit`. A new
+  (App Groups) and `com.warhound.orbit.watchkitapp` (no capabilities, but it must be registered explicitly: the
+wildcard profile works for Xcode device runs, not for TestFlight); App Group `group.com.warhound.orbit`. A new
   entitlement in code needs the matching capability on the App ID first, or Xcode Cloud fails at
   "Export archive" with exit code 70.
 
 ## Status (0.49)
 
-Shipping on TestFlight: iPhone, iPad, CarPlay, widgets (from 0.48), Listening Sync.
-Watch app: embedded from 0.49; first Xcode Cloud build with it not yet confirmed.
+Shipping on TestFlight: iPhone, iPad, CarPlay, widgets (from 0.48), Apple Watch app (from 0.49),
+Listening Sync.
 Before App Store submission: an Apple Watch screenshot, deploying the CloudKit schema to Production,
 and the items in [docs/APPSTORE.md](docs/APPSTORE.md) section 9.
