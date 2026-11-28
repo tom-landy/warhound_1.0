@@ -47,7 +47,7 @@ enum WidgetStore {
         Bundle.main.object(forInfoDictionaryKey: "OrbitAppGroup") as? String
     }
 
-    /// nil until the App Group entitlement is enabled (needs a paid developer account).
+    /// nil if the App Group isn't set up for this build.
     static var container: URL? {
         groupID.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
     }

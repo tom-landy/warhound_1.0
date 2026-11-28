@@ -66,6 +66,8 @@ jobs:
             build > ios-build.log 2>&1 || true
           grep -E "error:|warning: .*(Orbit|Shared)/|BUILD (SUCCEEDED|FAILED)" ios-build.log || true
           grep -q "BUILD SUCCEEDED" ios-build.log
+          # The widgets must ship inside the app.
+          ls build/Debug-iphonesimulator/Orbit.app/PlugIns/OrbitWidgets.appex/Info.plist
       - name: Build watch app
         run: |
           xcodebuild \

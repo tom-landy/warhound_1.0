@@ -5,7 +5,7 @@ import UIKit
 import WidgetKit
 
 /// Writes what the widgets show and asks iOS to redraw them.
-/// Does nothing until the App Group is enabled (paid developer account).
+/// Does nothing if the App Group container is missing (e.g. the group isn't on the App ID yet).
 @MainActor
 enum WidgetSync {
     private static var task: Task<Void, Never>?

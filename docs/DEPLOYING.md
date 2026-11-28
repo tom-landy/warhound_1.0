@@ -207,7 +207,7 @@ Tell me when it's approved; I'll make the code changes, you do the Apple-side st
 **Me, in the code:**
 
 - Put your Team ID in the project (no more re-picking the Team, no more pull clashes).
-- Switch on the **App Group** so widgets work, and bundle the **widgets** and **watch app** into the iPhone app.
+- Switch on the **App Group** so widgets work, and bundle the **widgets** into the iPhone app (done in 0.45). The watch app is still separate.
 - Privacy manifest file (Apple requires it for uploads).
 - A **TestFlight** workflow: one click in GitHub Actions builds, signs and uploads.
 - CarPlay entitlement on device builds (done in 0.34).
@@ -258,3 +258,23 @@ In the iPhone Library, tap the Smart Playlists toolbar button. On iPad, choose S
 - Disconnect one device, make an edit, relaunch while offline, then reconnect. Verify the edit reaches the other device. When both devices edit the same item, Orbit uses the later edit.
 - Create, edit, and delete a smart playlist on one device. Verify the rules update on the other and that the Downloaded filter uses the audio present on that device. Check Play in Order with episodes already in Up Next.
 - Try an unavailable or different iCloud account. Confirm that the status explains why sync is paused and the local library stays accessible.
+
+---
+
+## Widgets (0.45 onwards)
+
+The widgets ship inside the iPhone app and read what's playing from a shared App Group,
+`group.com.warhound.orbit`. Apple has to know about the group before a signed build works:
+
+1. developer.apple.com → Certificates, Identifiers & Profiles → **Identifiers** → **+** → **App Groups** →
+   description `Orbit`, identifier `group.com.warhound.orbit` → Register.
+2. Identifiers → `com.warhound.orbit` → tick **App Groups** → **Edit** → tick the group → Save.
+3. Identifiers → `com.warhound.orbit.widgets` (Xcode creates it on the first build; register it with **+** →
+   App IDs if it isn't there) → tick **App Groups** → assign the same group → Save.
+4. Build from Xcode or start an Xcode Cloud build.
+
+Building once from Xcode on your Mac with automatic signing usually does steps 1 to 3 for you.
+
+On the phone: long-press the Home Screen → **Edit** → **Add Widget** → Orbit. Now Playing (small, medium,
+Lock Screen) and Up Next (medium, large). On iOS 18 there's also a Play/Pause control for Control Centre and
+the Lock Screen. Play something in Orbit once so the widgets have something to show.
