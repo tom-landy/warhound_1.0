@@ -84,23 +84,24 @@ the change in `Orbit/Views/AccentTheme.swift` (colours and the in-app `LogoView`
 The Xcode project uses a synchronised folder, so any file added under `Orbit/` is picked up
 automatically with no project-file edits.
 
-Version: shown in Settings → About. Each update goes up by one (0.48, 0.49, 0.50…);
-run `tools/bump-version.sh` before committing an update. It bumps the iPhone, iPad, watch
-and widget targets together and keeps the build number in step (0.49 → build 49), which
-TestFlight needs.
+Version: shown in Settings → About. Run `tools/bump-version.sh` (or `tools/bump-version.sh 1.0.1`)
+before committing an update; it bumps `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` together
+across the iPhone, iPad, Watch and widget targets.
 
 `.github/workflows/ios.yml` builds for the simulator on every push to `main` and on pull requests.
-Running it by hand also takes screenshots and commits them to `docs/screenshots` and `docs/appstore`.
+Running it by hand with `screenshots=true` also captures full-resolution App Store PNGs
+(`docs/appstore/` — iPhone `1206 × 2622`, iPad 13" `2064 × 2752`, Apple Watch `410 × 502`) and
+README previews (`docs/screenshots/`).
 
 ## Working on this repo (people and agents)
 
 Several agents work on this at once, so:
 
-- **Branch:** `release_Nov26` is the working branch; Xcode Cloud builds it for TestFlight on every push.
-  `git pull --rebase` before starting and again before pushing. Never force-push.
-- **Version:** every change that ships gets `tools/bump-version.sh` (0.N → 0.N+1, build N+1) in its
-  commit. If someone else pushed a bump first, rebase and bump again rather than reusing their number;
-  TestFlight rejects a build number it has seen.
+- **Branch:** `release_Nov26` is the working branch; Xcode Cloud builds it for TestFlight / App Store
+  Connect on every push. `git pull --rebase` before starting and again before pushing. Never force-push.
+- **Version:** every change that ships gets `tools/bump-version.sh` (or an explicit version argument) in
+  its commit. If someone else pushed a bump first, rebase and bump again rather than reusing their build
+  number; App Store Connect rejects duplicate build numbers.
 - **Check before saying it works:** CI (Actions → iOS build) must show three `BUILD SUCCEEDED` lines
   (app, watch, widgets). It also checks the widgets and watch app are embedded in Orbit.app, parses the
   public feeds in `tools/feedcheck` (including notes formatting and ID3 chapters) and runs
@@ -113,13 +114,13 @@ Several agents work on this at once, so:
 - **Apple-side setup (done, for reference):** App IDs `com.warhound.orbit` (iCloud with
   `iCloud.com.warhound.orbit`, Push Notifications, App Groups, CarPlay Audio), `com.warhound.orbit.widgets`
   (App Groups) and `com.warhound.orbit.watchkitapp` (no capabilities, but it must be registered explicitly: the
-wildcard profile works for Xcode device runs, not for TestFlight); App Group `group.com.warhound.orbit`. A new
+  wildcard profile works for Xcode device runs, not for TestFlight); App Group `group.com.warhound.orbit`. A new
   entitlement in code needs the matching capability on the App ID first, or Xcode Cloud fails at
   "Export archive" with exit code 70.
 
-## Status (0.49)
+## Status (1.0)
 
-Shipping on TestFlight: iPhone, iPad, CarPlay, widgets (from 0.48), Apple Watch app (from 0.49),
-Listening Sync.
-Before App Store submission: an Apple Watch screenshot, deploying the CloudKit schema to Production,
-and the items in [docs/APPSTORE.md](docs/APPSTORE.md) section 9.
+Ready for App Store submission: iPhone, iPad, CarPlay, Home/Lock Screen & Control Centre widgets,
+Apple Watch companion app, custom `AVAudioEngine` (Voice Boost & Smart Speed), optional iCloud
+Listening Sync, and full-resolution App Store screenshots in `docs/appstore/`.
+See [docs/APPSTORE.md](docs/APPSTORE.md) for the store copy and final submission checklist.
