@@ -16,12 +16,12 @@ Screenshots use built-in demo data. Regenerate them from Actions → iOS build �
 
 ## What it does
 
-- **iPhone & iPad**: Dedicated phone tabs plus a multi-pane iPad workspace showing downloaded shows, player, full show notes and chapters side by side.
+- **iPhone & iPad**: Four phone tabs (Latest, Library, Search, Settings). Latest has an Unplayed / Downloaded switch; Downloaded replaced the old Downloads tab. iPad gets a multi-pane workspace showing downloaded shows, player, full show notes and chapters side by side.
 - **Discovery & feeds**: Search Apple's podcast directory, add any RSS feed by URL (including private and paid feeds), and import or export OPML.
 - **Playback**: Background audio, Lock Screen and Control Centre controls, AirPlay, back 15 / forward 30 seconds, 0.8× to 2× speed (global default or per-show), per-show intro skip, and automatic handling of audio interruptions, route changes and stream errors with one-tap retry.
 - **Offline downloads**: Background `URLSession` downloads with Wi-Fi-only automatic downloads for new episodes, configurable per-show retention, and automatic cleanup of played downloads.
 - **Up Next & sleep timer**: Reorderable Up Next queue (`Play Next`, `Add to Up Next`, `Play in Order`) and a sleep timer with gentle fade-out or End of Episode stop.
-- **Chapters & show notes**: Reads Podcasting 2.0 JSON chapters, MP3 ID3 `CHAP` frames and AAC chapter tracks; renders rich show notes with tappable links and seekable timestamps.
+- **Chapters & show notes**: Reads Podcasting 2.0 JSON chapters, MP3 ID3 `CHAP` frames and AAC chapter tracks; renders show notes from feed HTML (paragraphs, bold headings, nested bullets, one link per line, tappable timestamps). Notes take the longest of `description`, `itunes:summary` and `content:encoded`, since Relay-style feeds keep the full notes in the last. Swipe up on the player, or tap the Notes handle, to open them.
 - **Smart Playlists**: Custom rule-based playlists filtered by shows, unplayed status, downloaded status, maximum duration and sort order.
 - **iCloud Listening Sync**: Optional private CloudKit sync (end-to-end encrypted payloads and silent push updates) for followed shows, playback positions, played status and smart playlists.
 - **Apple Watch, CarPlay & Widgets**: Watch companion app (`WatchConnectivity`), CarPlay tabs (Latest, Downloaded, Library, Up Next and Chapters), interactive Home Screen / Lock Screen widgets, Siri / App Shortcuts, Spotlight search, Home Screen Quick Actions, background feed refresh and listening stats.
@@ -49,8 +49,9 @@ Product → Scheme → Edit Scheme → Run → Arguments, and add `-demo`.
    Listening Sync need a development team with access to the Orbit CloudKit container. See
    [CloudKit setup](docs/DEPLOYING.md#configure-cloudkit).
 4. The bundle ID is `com.warhound.orbit` (one setting, `ORBIT_BUNDLE_ID`, in the project's
-   build settings; the watch app, widgets and app group follow it). It can't change after
-   the first TestFlight upload.
+   build settings; the watch app and widgets follow it). The App Group is written out in full,
+   `group.com.warhound.orbit`, because automatic signing can't match a `$(…)` placeholder.
+   None of these can change after the first TestFlight upload.
 5. Pick the phone as the run destination and press Cmd+R. The first time, trust the developer
    on the phone under Settings → General → VPN & Device Management.
 
@@ -70,7 +71,7 @@ Product → Scheme → Edit Scheme → Run → Arguments, and add `-demo`.
     OrbitWidgets/                WidgetKit extension (Home Screen & Lock Screen widgets)
     Shared/                      shared phone/watch message types
     WidgetShared/                shared widget snapshots, views and App Intents
-    Config/                      entitlements and widget Info.plist
+    Config/                      entitlements (app, widgets), widget and watch Info.plists
     Orbit-Info.plist             background audio, CarPlay scene config, export compliance
     tools/                       version bump script, feedcheck and featurecheck CLI harnesses
     design/                      logo template, theme colours, icon renderer
@@ -89,4 +90,35 @@ and widget targets together and keeps the build number in step (0.44 → build 4
 TestFlight needs.
 
 `.github/workflows/ios.yml` builds for the simulator on every push to `main` and on pull requests.
-Running it by hand also takes screenshots and commits them to `docs/screenshots`.
+Running it by hand also takes screenshots and commits them to `docs/screenshots` and `docs/appstore`.
+
+## Working on this repo (people and agents)
+
+Several agents work on this at once, so:
+
+- **Branch:** `release_Nov26` is the working branch; Xcode Cloud builds it for TestFlight on every push.
+  `git pull --rebase` before starting and again before pushing. Never force-push.
+- **Version:** every change that ships gets `tools/bump-version.sh` (0.N → 0.N+1, build N+1) in its
+  commit. If someone else pushed a bump first, rebase and bump again rather than reusing their number;
+  TestFlight rejects a build number it has seen.
+- **Check before saying it works:** CI (Actions → iOS build) must show three `BUILD SUCCEEDED` lines
+  (app, watch, widgets). It also checks the widgets and watch app are embedded in Orbit.app, parses the
+  public feeds in `tools/feedcheck` (including notes formatting and ID3 chapters) and runs
+  `tools/featurecheck`. CI can't sign, so signing problems only show up in Xcode Cloud.
+- **Building:** use the shared **Orbit** scheme (`-scheme Orbit -destination "generic/platform=iOS Simulator"`).
+  It builds the widgets and watch app for their own platforms and embeds them. Building `-target Orbit -sdk
+  iphonesimulator` would compile the watch app against the iPhone SDK.
+- **Private data:** the owner's real OPML has private feed tokens. Only the redacted
+  `tools/feedcheck/overcast-sample.opml` belongs in the repo.
+- **Apple-side setup (done, for reference):** App IDs `com.warhound.orbit` (iCloud with
+  `iCloud.com.warhound.orbit`, Push Notifications, App Groups, CarPlay Audio), `com.warhound.orbit.widgets`
+  (App Groups) and `com.warhound.orbit.watchkitapp`; App Group `group.com.warhound.orbit`. A new
+  entitlement in code needs the matching capability on the App ID first, or Xcode Cloud fails at
+  "Export archive" with exit code 70.
+
+## Status (0.49)
+
+Shipping on TestFlight: iPhone, iPad, CarPlay, widgets (from 0.48), Listening Sync.
+Watch app: embedded from 0.49; first Xcode Cloud build with it not yet confirmed.
+Before App Store submission: an Apple Watch screenshot, deploying the CloudKit schema to Production,
+and the items in [docs/APPSTORE.md](docs/APPSTORE.md) section 9.
