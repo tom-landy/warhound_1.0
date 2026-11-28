@@ -56,10 +56,12 @@ jobs:
         run: xcodebuild -version
       - name: Build for simulator
         run: |
+          # The scheme builds the widgets and the watch app too (each for its own platform)
+          # and embeds them in Orbit.app.
           xcodebuild \
             -project Orbit.xcodeproj \
-            -target Orbit \
-            -sdk iphonesimulator \
+            -scheme Orbit \
+            -destination "generic/platform=iOS Simulator" \
             -configuration Debug \
             SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO \
@@ -68,6 +70,7 @@ jobs:
           grep -q "BUILD SUCCEEDED" ios-build.log
           # The widgets must ship inside the app.
           ls build/Debug-iphonesimulator/Orbit.app/PlugIns/OrbitWidgets.appex/Info.plist
+          ls "build/Debug-iphonesimulator/Orbit.app/Watch/Orbit Watch.app/Info.plist"
       - name: Build watch app
         run: |
           xcodebuild \

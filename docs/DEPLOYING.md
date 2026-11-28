@@ -207,7 +207,7 @@ Tell me when it's approved; I'll make the code changes, you do the Apple-side st
 **Me, in the code:**
 
 - Put your Team ID in the project (no more re-picking the Team, no more pull clashes).
-- Switch on the **App Group** so widgets work, and bundle the **widgets** into the iPhone app (done in 0.45). The watch app is still separate.
+- Switch on the **App Group** so widgets work, and bundle the **widgets** into the iPhone app (done in 0.45), and the **watch app** (0.49).
 - Privacy manifest file (Apple requires it for uploads).
 - A **TestFlight** workflow: one click in GitHub Actions builds, signs and uploads.
 - CarPlay entitlement on device builds (done in 0.34).
