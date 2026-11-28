@@ -133,7 +133,7 @@ Full-resolution App Store PNGs are generated automatically by Actions → **iOS 
 
 | Device class | Size (portrait) | Files in `docs/appstore/` |
 |---|---|---|
-| iPhone 6.9" (Pro Max) | 1320 × 2868 | `iphone-1-latest.png` … `iphone-8-latest-light.png` |
+| iPhone with Dynamic Island (medium display, 6.3" Pro) | 1206 × 2622 | `iphone-1-latest.png` … `iphone-8-latest-light.png` |
 | iPad 13" (iPad Pro 13-inch) | 2064 × 2752 | `ipad-1-dark.png`, `ipad-2-light.png`, `ipad-3-violet.png` |
 | Apple Watch (Ultra) | 410 × 502 (or 422 × 514) | `watch-1-latest.png`, `watch-2-downloaded.png` |
 
@@ -167,7 +167,7 @@ Contact details: your name, phone, email. Sign-in required: **No**.
 
 - [ ] TestFlight build installed and used on a real device (iPhone, iPad, Watch, Widgets)
 - [ ] CloudKit `ListeningState` schema deployed to Production
-- [ ] Screenshots uploaded from `docs/appstore/` (iPhone 6.9", iPad 13" and Apple Watch)
+- [ ] Screenshots uploaded from `docs/appstore/` (iPhone Dynamic Island medium 6.3", iPad 13" and Apple Watch)
 - [ ] Description, keywords, support URL, privacy policy URL filled in
 - [ ] App Privacy → Data Not Collected, published
 - [ ] Age rating done

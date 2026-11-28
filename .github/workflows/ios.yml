@@ -116,17 +116,25 @@ jobs:
           phones=[x for r in d if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")]
           pro=[x for x in phones if "Pro" in x["name"] and "Max" not in x["name"]]
           print((pro or phones)[-1]["udid"])')
-          echo "Using $UDID"
+          echo "Using iPhone $UDID"
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl install "$UDID" build/Debug-iphonesimulator/Orbit.app
-          mkdir -p docs/screenshots
+          mkdir -p docs/screenshots docs/appstore
+          rm -f docs/appstore/*.png
           cd docs/screenshots
           shoot() {
             xcrun simctl terminate "$UDID" com.warhound.orbit 2>/dev/null || true
             xcrun simctl launch "$UDID" com.warhound.orbit -demo "$@"
             sleep 6
             xcrun simctl io "$UDID" screenshot "$NAME.png"
+          }
+          store_shoot() {
+            DEV=$1; OUT=$2; shift 2
+            xcrun simctl terminate "$DEV" com.warhound.orbit 2>/dev/null || true
+            xcrun simctl launch "$DEV" com.warhound.orbit -demo "$@"
+            sleep 7
+            xcrun simctl io "$DEV" screenshot "../appstore/$OUT.png"
           }
           NAME=1-latest shoot -demoTab latest
           NAME=2-library shoot -demoTab library
@@ -149,74 +157,43 @@ jobs:
           xcrun simctl launch "$UDID" com.warhound.orbit
           sleep 5
           xcrun simctl io "$UDID" screenshot 0-empty.png
+          # Full-resolution App Store iPhone screenshots: iPhone with Dynamic Island (medium display, 1206x2622 / 6.3" Pro)
+          store_shoot "$UDID" iphone-1-latest -demoTab latest -appearance dark
+          store_shoot "$UDID" iphone-2-player -demoTab latest -demoPlayer YES -appearance dark
+          store_shoot "$UDID" iphone-3-library -demoTab library -appearance dark
+          store_shoot "$UDID" iphone-4-chapters -demoTab latest -demoPlayer YES -demoChapters YES -appearance dark
+          store_shoot "$UDID" iphone-5-widgets -demoTab latest -demoWidgets YES -appearance dark
+          store_shoot "$UDID" iphone-6-stats -demoTab library -demoStats YES -appearance dark
+          store_shoot "$UDID" iphone-7-themes -demoTab settings -appearance light -accentTheme teal
+          store_shoot "$UDID" iphone-8-latest-light -demoTab latest -appearance light
           xcrun simctl shutdown "$UDID" || true
           sips --resampleWidth 590 *.png >/dev/null
-          # iPad
+          # iPad 13-inch (2064x2752): captures both docs/screenshots and full-res docs/appstore
           IPAD=$(xcrun simctl list devices available -j | python3 -c '
           import json,sys
           d=json.load(sys.stdin)["devices"]
           p=[x for r in d if "iOS" in r for x in d[r] if x["name"].startswith("iPad Pro") or x["name"].startswith("iPad Air")]
-          print(p[-1]["udid"] if p else "")')
+          pro13=[x for x in p if "iPad Pro 13" in x["name"]]
+          pick=(pro13 or p)
+          print(pick[-1]["udid"] if pick else "")')
           if [ -n "$IPAD" ]; then
+            echo "Using iPad $IPAD"
             xcrun simctl bootstatus "$IPAD" -b
-            xcrun simctl status_bar "$IPAD" override --time 9:41 --batteryState discharging --batteryLevel 100
+            xcrun simctl status_bar "$IPAD" override --time 9:41 --batteryState discharging --batteryLevel 100 --wifiBars 3
             xcrun simctl install "$IPAD" ../../build/Debug-iphonesimulator/Orbit.app
-            # Portrait first (simulator default), then rotate via the Simulator's device orientation setting
-            xcrun simctl launch "$IPAD" com.warhound.orbit -demo -appearance dark
-            sleep 8
-            xcrun simctl io "$IPAD" screenshot ipad-1-portrait-dark.png
+            # Full-resolution App Store iPad 13" screenshots
+            store_shoot "$IPAD" ipad-1-dark -appearance dark
+            store_shoot "$IPAD" ipad-2-light -appearance light
+            store_shoot "$IPAD" ipad-3-violet -appearance dark -accentTheme violet
+            cp ../appstore/ipad-1-dark.png ipad-1-portrait-dark.png
+            cp ../appstore/ipad-2-light.png ipad-2-portrait-light.png
             xcrun simctl terminate "$IPAD" com.warhound.orbit || true
-            xcrun simctl launch "$IPAD" com.warhound.orbit -demo -appearance light
-            sleep 8
-            xcrun simctl io "$IPAD" screenshot ipad-2-portrait-light.png
-            xcrun simctl terminate "$IPAD" com.warhound.orbit || true
-            # Landscape: ask the app to lay out as landscape for the screenshot
+            # Landscape: ask the app to lay out as landscape for the docs screenshot
             xcrun simctl launch "$IPAD" com.warhound.orbit -demo -demoLandscape YES
             sleep 8
             xcrun simctl io "$IPAD" screenshot ipad-3-landscape-dark.png
             xcrun simctl shutdown "$IPAD" || true
             sips --resampleWidth 900 ipad-*.png >/dev/null
-          fi
-          # App Store screenshots, full resolution: iPhone 6.9", iPad 13", and Apple Watch
-          mkdir -p ../appstore
-          rm -f ../appstore/*.png
-          pick() { xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['devices']
-          m=[x for r in d if 'iOS' in r for x in d[r] if '$1' in x['name']]
-          print(m[-1]['udid'] if m else '')"; }
-          store_shoot() {
-            DEV=$1; OUT=$2; shift 2
-            xcrun simctl terminate "$DEV" com.warhound.orbit 2>/dev/null || true
-            xcrun simctl launch "$DEV" com.warhound.orbit -demo "$@"
-            sleep 7
-            xcrun simctl io "$DEV" screenshot "../appstore/$OUT.png"
-          }
-          prepare() {
-            xcrun simctl bootstatus "$1" -b
-            xcrun simctl status_bar "$1" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3
-            xcrun simctl install "$1" ../../build/Debug-iphonesimulator/Orbit.app
-          }
-          MAX=$(pick "Pro Max")
-          if [ -n "$MAX" ]; then
-            prepare "$MAX"
-            store_shoot "$MAX" iphone-1-latest -demoTab latest -appearance dark
-            store_shoot "$MAX" iphone-2-player -demoTab latest -demoPlayer YES -appearance dark
-            store_shoot "$MAX" iphone-3-library -demoTab library -appearance dark
-            store_shoot "$MAX" iphone-4-chapters -demoTab latest -demoPlayer YES -demoChapters YES -appearance dark
-            store_shoot "$MAX" iphone-5-widgets -demoTab latest -demoWidgets YES -appearance dark
-            store_shoot "$MAX" iphone-6-stats -demoTab library -demoStats YES -appearance dark
-            store_shoot "$MAX" iphone-7-themes -demoTab settings -appearance light -accentTheme teal
-            store_shoot "$MAX" iphone-8-latest-light -demoTab latest -appearance light
-            xcrun simctl shutdown "$MAX" || true
-          fi
-          PRO13=$(pick "iPad Pro 13")
-          if [ -n "$PRO13" ]; then
-            prepare "$PRO13"
-            store_shoot "$PRO13" ipad-1-dark -appearance dark
-            store_shoot "$PRO13" ipad-2-light -appearance light
-            store_shoot "$PRO13" ipad-3-violet -appearance dark -accentTheme violet
-            xcrun simctl shutdown "$PRO13" || true
           fi
           # Watch: prefer Apple Watch Ultra (accepted by App Store Connect for all watch sizes),
           # falling back to Series 10 46mm / largest available watch simulator.
@@ -229,6 +206,7 @@ jobs:
           pick=(ultra or large or w)
           print(pick[-1]["udid"] if pick else "")')
           if [ -n "$WATCH" ]; then
+            echo "Using Watch $WATCH"
             xcrun simctl bootstatus "$WATCH" -b
             xcrun simctl install "$WATCH" "../../build/Debug-watchsimulator/Orbit Watch.app"
             xcrun simctl launch "$WATCH" com.warhound.orbit.watchkitapp -demo -demoPage 1
@@ -242,6 +220,7 @@ jobs:
             cp ../appstore/watch-2-downloaded.png watch-2-downloaded.png
             xcrun simctl shutdown "$WATCH" || true
           fi
+          sips -g pixelWidth -g pixelHeight ../appstore/*.png
       - name: Commit screenshots
         if: github.event_name == 'workflow_dispatch' && inputs.screenshots
         run: |
