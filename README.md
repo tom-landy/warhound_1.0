@@ -18,7 +18,7 @@ Screenshots use built-in demo data. Regenerate them from Actions → iOS build �
 
 - **iPhone & iPad**: Four phone tabs (Latest, Library, Search, Settings). Latest has an Unplayed / Downloaded switch; Downloaded replaced the old Downloads tab. iPad gets a multi-pane workspace showing downloaded shows, player, full show notes and chapters side by side.
 - **Discovery & feeds**: Search Apple's podcast directory, add any RSS feed by URL (including private and paid feeds), and import or export OPML.
-- **Playback**: Background audio, Lock Screen and Control Centre controls, AirPlay, back 15 / forward 30 seconds, 0.8× to 2× speed (global default or per-show), per-show intro skip, and automatic handling of audio interruptions, route changes and stream errors with one-tap retry.
+- **Playback**: Background audio, Lock Screen and Control Centre controls, AirPlay, back 15 / forward 30 seconds, 0.8× to 2× speed (global default or per-show), per-show intro skip, custom `AVAudioEngine` processing for downloaded episodes (**Voice Boost** EQ + dynamics leveling and **Smart Speed** adaptive silence shortening with time-saved stats), and automatic handling of audio interruptions, route changes and stream errors with one-tap retry.
 - **Offline downloads**: Background `URLSession` downloads with Wi-Fi-only automatic downloads for new episodes, configurable per-show retention, and automatic cleanup of played downloads.
 - **Up Next & sleep timer**: Reorderable Up Next queue (`Play Next`, `Add to Up Next`, `Play in Order`) and a sleep timer with gentle fade-out or End of Episode stop.
 - **Chapters & show notes**: Reads Podcasting 2.0 JSON chapters, MP3 ID3 `CHAP` frames and AAC chapter tracks; renders show notes from feed HTML (paragraphs, bold headings, nested bullets, one link per line, tappable timestamps). Notes take the longest of `description`, `itunes:summary` and `content:encoded`, since Relay-style feeds keep the full notes in the last. Swipe up on the player, or tap the Notes handle, to open them.
@@ -60,7 +60,7 @@ Product → Scheme → Edit Scheme → Run → Arguments, and add `-demo`.
     Orbit/
       OrbitApp.swift             app entry, SwiftData container, background refresh, silent push
       Models/                    Podcast, Episode, ListeningDay, SmartPlaylist, ListeningSyncRevision
-      Player/AudioPlayer.swift   AVPlayer, audio session, chapters, Up Next, sleep timer, Lock Screen
+      Player/                    AudioPlayer, OrbitAudioEngine (Voice Boost, Smart Speed), AudioEffects
       CarPlay/                   CarPlaySceneDelegate (tabs, Now Playing, Up Next, Chapters)
       Services/                  RSS/OPML, feeds, downloads, chapters, show notes, artwork cache,
                                  CloudKit sync, Watch/Widget sync, Spotlight, App Shortcuts, stats

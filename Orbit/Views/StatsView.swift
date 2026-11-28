@@ -20,7 +20,10 @@ struct StatsView: View {
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     Tile(label: "Listening Time", value: summary.listened.hoursMinutes)
-                    Tile(label: "Time Saved", value: summary.saved.hoursMinutes, note: "From playback speed")
+                    Tile(label: "Time Saved", value: summary.saved.hoursMinutes,
+                         note: summary.smartSpeedSaved >= 60
+                            ? "Includes \(summary.smartSpeedSaved.hoursMinutes) Smart Speed"
+                            : "From speed & Smart Speed")
                     Tile(label: "Episodes Finished", value: "\(summary.finished)")
                     Tile(label: "Day Streak", value: "\(summary.streak)")
                 }

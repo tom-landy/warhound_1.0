@@ -17,6 +17,18 @@ struct ShowSettingsView: View {
                             Text(NowPlayingView.speedLabel(speed)).tag(Float?.some(speed))
                         }
                     }
+                    Picker("Voice Boost", selection: voiceBoostBinding) {
+                        Text("Default (\(player.defaultVoiceBoost.label))").tag(VoiceBoost?.none)
+                        ForEach(VoiceBoost.allCases) { option in
+                            Text(option.label).tag(VoiceBoost?.some(option))
+                        }
+                    }
+                    Picker("Smart Speed", selection: smartSpeedBinding) {
+                        Text("Default (\(player.defaultSmartSpeed.label))").tag(SmartSpeed?.none)
+                        ForEach(SmartSpeed.allCases) { option in
+                            Text(option.label).tag(SmartSpeed?.some(option))
+                        }
+                    }
                     Picker("Skip Intro", selection: $podcast.skipIntro) {
                         ForEach(Self.introOptions, id: \.self) { seconds in
                             Text(Self.introLabel(seconds)).tag(seconds)
@@ -25,7 +37,7 @@ struct ShowSettingsView: View {
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Skip Intro starts new episodes this many seconds in.")
+                    Text("Voice Boost and Smart Speed apply to downloaded episodes. Skip Intro starts new episodes this many seconds in.")
                 }
                 Section("Downloads") {
                     Toggle("Keep Latest Downloaded", isOn: $podcast.autoDownload)
@@ -50,6 +62,28 @@ struct ShowSettingsView: View {
             // Apply straight away if this show is playing.
             if player.episode?.podcast?.feedURL == podcast.feedURL {
                 player.speed = new ?? player.defaultSpeed
+            }
+        }
+    }
+
+    private var voiceBoostBinding: Binding<VoiceBoost?> {
+        Binding {
+            podcast.voiceBoost
+        } set: { new in
+            podcast.voiceBoost = new
+            if player.episode?.podcast?.feedURL == podcast.feedURL {
+                player.voiceBoost = new ?? player.defaultVoiceBoost
+            }
+        }
+    }
+
+    private var smartSpeedBinding: Binding<SmartSpeed?> {
+        Binding {
+            podcast.smartSpeed
+        } set: { new in
+            podcast.smartSpeed = new
+            if player.episode?.podcast?.feedURL == podcast.feedURL {
+                player.smartSpeed = new ?? player.defaultSmartSpeed
             }
         }
     }

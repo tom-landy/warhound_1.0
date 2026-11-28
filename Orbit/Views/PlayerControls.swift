@@ -42,33 +42,63 @@ struct ScrubberView: View {
 struct SpeedMenuButton: View {
     @Environment(AudioPlayer.self) private var player
 
+    private var hasAudioEffects: Bool {
+        player.voiceBoost != .off || player.smartSpeed != .off
+    }
+
     var body: some View {
         @Bindable var player = player
         let podcast = player.episode?.podcast
+        let hasShowOverride = podcast?.playbackSpeed != nil || podcast?.voiceBoost != nil || podcast?.smartSpeed != nil
         return Menu {
             Picker("Speed", selection: $player.speed) {
                 ForEach(AudioPlayer.speeds, id: \.self) { s in
                     Text(NowPlayingView.speedLabel(s)).tag(s)
                 }
             }
+            Section(player.isUsingAudioEngine ? "Audio Engine" : "Audio Engine (Downloaded Only)") {
+                Picker("Voice Boost", selection: $player.voiceBoost) {
+                    ForEach(VoiceBoost.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                Picker("Smart Speed", selection: $player.smartSpeed) {
+                    ForEach(SmartSpeed.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+            }
             if let podcast {
                 Section {
-                    if podcast.playbackSpeed != nil {
-                        Button("Use Default Speed for This Show") {
+                    if hasShowOverride {
+                        Button("Use Default Audio Settings for This Show") {
                             podcast.playbackSpeed = nil
+                            podcast.voiceBoost = nil
+                            podcast.smartSpeed = nil
+                            try? podcast.modelContext?.save()
                             player.speed = player.defaultSpeed
+                            player.voiceBoost = player.defaultVoiceBoost
+                            player.smartSpeed = player.defaultSmartSpeed
                         }
                     } else {
-                        Button("Keep This Speed for This Show") {
+                        Button("Keep Audio Settings for This Show") {
                             podcast.playbackSpeed = player.speed
+                            podcast.voiceBoost = player.voiceBoost
+                            podcast.smartSpeed = player.smartSpeed
+                            try? podcast.modelContext?.save()
                         }
                     }
                 }
             }
         } label: {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Text(NowPlayingView.speedLabel(player.speed))
-                if podcast?.playbackSpeed != nil {
+                if hasAudioEffects {
+                    Image(systemName: "waveform")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(player.isUsingAudioEngine ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                }
+                if hasShowOverride {
                     Circle().fill(.tint).frame(width: 5, height: 5)
                 }
             }
@@ -77,7 +107,14 @@ struct SpeedMenuButton: View {
             .padding(.vertical, 6)
             .background(Color.primary.opacity(0.1), in: Capsule())
         }
-        .accessibilityLabel("Speed \(NowPlayingView.speedLabel(player.speed))")
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        var parts = ["Speed \(NowPlayingView.speedLabel(player.speed))"]
+        if player.voiceBoost != .off { parts.append("Voice Boost \(player.voiceBoost.label)") }
+        if player.smartSpeed != .off { parts.append("Smart Speed \(player.smartSpeed.label)") }
+        return parts.joined(separator: ", ")
     }
 
 }

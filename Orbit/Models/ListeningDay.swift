@@ -9,8 +9,10 @@ final class ListeningDay {
     var showTitle: String
     /// Real time spent listening, in seconds.
     var listened: Double = 0
-    /// Audio covered, in seconds. More than `listened` when playing faster than 1×.
+    /// Audio covered, in seconds. More than `listened` when playing faster than 1× or with Smart Speed.
     var content: Double = 0
+    /// Seconds saved specifically by Smart Speed silence shortening.
+    var smartSpeedSaved: Double?
     var finished: Int = 0
 
     init(day: Date, feedURL: String, showTitle: String) {

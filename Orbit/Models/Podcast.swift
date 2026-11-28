@@ -15,6 +15,10 @@ final class Podcast {
     var autoDownload: Bool = true
     /// Speed for this show only; nil uses the default speed.
     var playbackSpeed: Float?
+    /// Per-show Voice Boost override; nil uses the global default.
+    var voiceBoostRaw: String?
+    /// Per-show Smart Speed override; nil uses the global default.
+    var smartSpeedRaw: String?
     /// Seconds to skip at the start of each episode.
     var skipIntro: Int = 0
     var websiteURL: URL?
@@ -31,6 +35,16 @@ final class Podcast {
         self.summary = summary
         self.artworkURL = artworkURL
         self.isSubscribed = false
+    }
+
+    var voiceBoost: VoiceBoost? {
+        get { voiceBoostRaw.flatMap(VoiceBoost.init(rawValue:)) }
+        set { voiceBoostRaw = newValue?.rawValue }
+    }
+
+    var smartSpeed: SmartSpeed? {
+        get { smartSpeedRaw.flatMap(SmartSpeed.init(rawValue:)) }
+        set { smartSpeedRaw = newValue?.rawValue }
     }
 
     @MainActor

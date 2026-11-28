@@ -16,6 +16,7 @@ final class AudioPlayer {
     private(set) var episode: Episode?
     private(set) var isPlaying = false
     private(set) var isBuffering = false
+    private(set) var isUsingAudioEngine = false
     private(set) var playbackError: String?
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
@@ -24,13 +25,40 @@ final class AudioPlayer {
     var speed: Float = 1.0 {
         didSet {
             player.defaultRate = speed
-            if isPlaying { player.rate = speed }
-            if let podcast = episode?.podcast, podcast.playbackSpeed != nil {
-                podcast.playbackSpeed = speed
-            } else {
-                UserDefaults.standard.set(speed, forKey: "playbackSpeed")
+            if !isUsingAudioEngine && isPlaying { player.rate = speed }
+            orbitEngine.setSpeed(speed)
+            if oldValue != speed {
+                if let podcast = episode?.podcast, podcast.playbackSpeed != nil {
+                    podcast.playbackSpeed = speed
+                } else {
+                    UserDefaults.standard.set(speed, forKey: "playbackSpeed")
+                }
             }
             updateNowPlaying()
+        }
+    }
+    /// Current Voice Boost level. Updates the show override if set, otherwise the global default.
+    var voiceBoost: VoiceBoost = .off {
+        didSet {
+            orbitEngine.setVoiceBoost(voiceBoost)
+            guard oldValue != voiceBoost else { return }
+            if let podcast = episode?.podcast, podcast.voiceBoost != nil {
+                podcast.voiceBoost = voiceBoost
+            } else {
+                UserDefaults.standard.set(voiceBoost.rawValue, forKey: VoiceBoost.storageKey)
+            }
+        }
+    }
+    /// Current Smart Speed level. Updates the show override if set, otherwise the global default.
+    var smartSpeed: SmartSpeed = .off {
+        didSet {
+            orbitEngine.setSmartSpeed(smartSpeed)
+            guard oldValue != smartSpeed else { return }
+            if let podcast = episode?.podcast, podcast.smartSpeed != nil {
+                podcast.smartSpeed = smartSpeed
+            } else {
+                UserDefaults.standard.set(smartSpeed.rawValue, forKey: SmartSpeed.storageKey)
+            }
         }
     }
     var isScrubbing = false
@@ -51,9 +79,18 @@ final class AudioPlayer {
         return saved > 0 ? saved : 1.0
     }
 
+    var defaultVoiceBoost: VoiceBoost {
+        VoiceBoost(rawValue: UserDefaults.standard.string(forKey: VoiceBoost.storageKey) ?? "") ?? .off
+    }
+
+    var defaultSmartSpeed: SmartSpeed {
+        SmartSpeed(rawValue: UserDefaults.standard.string(forKey: SmartSpeed.storageKey) ?? "") ?? .off
+    }
+
     var currentChapter: Chapter? { currentChapterIndex.map { chapters[$0] } }
 
     private let player = AVPlayer()
+    private let orbitEngine = OrbitAudioEngine()
     private var timeObserver: Any?
     private var observations: [NSKeyValueObservation] = []
     private var itemStatusObservation: NSKeyValueObservation?
@@ -69,29 +106,83 @@ final class AudioPlayer {
     // Listening stats, flushed every 30 seconds and on pause or episode change.
     private var pendingListened: Double = 0
     private var pendingContent: Double = 0
+    private var pendingSmartSpeedSaved: Double = 0
     private var lastTickAt: Date?
     private static let lastEpisodeKey = "lastEpisodeKey"
+
+    private var isActivelyPlaying: Bool {
+        isUsingAudioEngine ? orbitEngine.isPlaying : (player.timeControlStatus != .paused)
+    }
 
     init() {
         let saved = UserDefaults.standard.float(forKey: "playbackSpeed")
         speed = saved > 0 ? saved : 1.0
+        voiceBoost = VoiceBoost(rawValue: UserDefaults.standard.string(forKey: VoiceBoost.storageKey) ?? "") ?? .off
+        smartSpeed = SmartSpeed(rawValue: UserDefaults.standard.string(forKey: SmartSpeed.storageKey) ?? "") ?? .off
         player.defaultRate = speed
+        orbitEngine.setSpeed(speed)
+        orbitEngine.setVoiceBoost(voiceBoost)
+        orbitEngine.setSmartSpeed(smartSpeed)
+        configureEngineCallbacks()
         configureSession()
         observeSession()
         configureRemoteCommands()
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time.seconds) }
+            MainActor.assumeIsolated {
+                guard let self, !self.isUsingAudioEngine else { return }
+                self.tick(time.seconds)
+            }
         }
         observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             let status = player.timeControlStatus
             Task { @MainActor in
-                self?.isPlaying = status != .paused
-                self?.isBuffering = status == .waitingToPlayAtSpecifiedRate
-                if status == .playing { self?.playbackError = nil }
-                self?.updateNowPlaying()
-                self?.announce()
+                guard let self, !self.isUsingAudioEngine else { return }
+                self.isPlaying = status != .paused
+                self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                if status == .playing { self.playbackError = nil }
+                self.updateNowPlaying()
+                self.announce()
             }
         })
+    }
+
+    /// Updates global Voice Boost default and applies it immediately if the current show uses the default.
+    func applyDefaultVoiceBoost(_ boost: VoiceBoost) {
+        UserDefaults.standard.set(boost.rawValue, forKey: VoiceBoost.storageKey)
+        if episode?.podcast?.voiceBoost == nil {
+            voiceBoost = boost
+        }
+    }
+
+    /// Updates global Smart Speed default and applies it immediately if the current show uses the default.
+    func applyDefaultSmartSpeed(_ mode: SmartSpeed) {
+        UserDefaults.standard.set(mode.rawValue, forKey: SmartSpeed.storageKey)
+        if episode?.podcast?.smartSpeed == nil {
+            smartSpeed = mode
+        }
+    }
+
+    private func configureEngineCallbacks() {
+        orbitEngine.onTimeUpdate = { [weak self] time, wall, audio, smartSaved in
+            guard let self, self.isUsingAudioEngine else { return }
+            self.engineTick(time: time, wall: wall, audio: audio, smartSaved: smartSaved)
+        }
+        orbitEngine.onDidPlayToEnd = { [weak self] in
+            guard let self, self.isUsingAudioEngine else { return }
+            self.handleEpisodeDidFinish()
+        }
+        orbitEngine.onPlayingChanged = { [weak self] playing in
+            guard let self, self.isUsingAudioEngine else { return }
+            self.isPlaying = playing
+            self.isBuffering = false
+            if playing { self.playbackError = nil }
+            self.updateNowPlaying()
+            self.announce()
+        }
+        orbitEngine.onFailure = { [weak self] error in
+            guard let self, self.isUsingAudioEngine else { return }
+            self.handlePlaybackFailure(error)
+        }
     }
 
     // MARK: - Transport
@@ -142,6 +233,8 @@ final class AudioPlayer {
         episode.lastPlayedAt = .now
         episode.queueOrder = nil // it's playing now, so it leaves Up Next
         speed = episode.podcast?.playbackSpeed ?? defaultSpeed
+        voiceBoost = episode.podcast?.voiceBoost ?? defaultVoiceBoost
+        smartSpeed = episode.podcast?.smartSpeed ?? defaultSmartSpeed
         // Skip the intro on a fresh start.
         let intro = Double(episode.podcast?.skipIntro ?? 0)
         if episode.playbackPosition < intro { episode.playbackPosition = intro }
@@ -154,6 +247,34 @@ final class AudioPlayer {
         if !episode.chaptersChecked { loadChapters(for: episode) }
 
         let local = episode.localFileURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        if let local, let engineDuration = try? orbitEngine.load(url: local, at: episode.playbackPosition) {
+            player.pause()
+            clearItemObservers()
+            player.replaceCurrentItem(with: nil)
+            isUsingAudioEngine = true
+            isBuffering = false
+            if engineDuration.isFinite, engineDuration > 0 {
+                duration = engineDuration
+                if episode.duration == 0 { episode.duration = engineDuration }
+            }
+            if autoplay {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                do {
+                    try orbitEngine.play()
+                    isPlaying = true
+                } catch {
+                    handlePlaybackFailure(error)
+                }
+            } else {
+                isPlaying = false
+            }
+            updateNowPlaying()
+            announce()
+            return
+        }
+
+        orbitEngine.stop()
+        isUsingAudioEngine = false
         let item = AVPlayerItem(url: local ?? episode.audioURL)
         observeItem(item)
         player.replaceCurrentItem(with: item)
@@ -162,7 +283,7 @@ final class AudioPlayer {
         }
         Task {
             if let d = try? await item.asset.load(.duration), d.seconds.isFinite, d.seconds > 0,
-               self.player.currentItem === item {
+               !self.isUsingAudioEngine, self.player.currentItem === item {
                 self.duration = d.seconds
                 if episode.duration == 0 { episode.duration = d.seconds }
                 self.updateNowPlaying()
@@ -198,7 +319,15 @@ final class AudioPlayer {
             return
         }
         try? AVAudioSession.sharedInstance().setActive(true)
-        player.playImmediately(atRate: speed)
+        if isUsingAudioEngine {
+            do {
+                try orbitEngine.play()
+            } catch {
+                handlePlaybackFailure(error)
+            }
+        } else {
+            player.playImmediately(atRate: speed)
+        }
     }
 
     /// Reloads the current episode from the current position after a playback error.
@@ -212,11 +341,18 @@ final class AudioPlayer {
     /// position before the file is removed from disk.
     func switchToRemoteStreamIfLoaded(_ episode: Episode) {
         guard isCurrent(episode) else { return }
-        guard let asset = player.currentItem?.asset as? AVURLAsset, asset.url.isFileURL else { return }
-        let position = currentTime
-        let wasPlaying = !episode.isPlayed && (isPlaying || player.timeControlStatus != .paused)
+        let localEngine = isUsingAudioEngine
+        let localPlayer = (player.currentItem?.asset as? AVURLAsset)?.url.isFileURL == true
+        guard localEngine || localPlayer else { return }
+        let position = localEngine ? orbitEngine.currentTime : currentTime
+        let wasPlaying = !episode.isPlayed && (isPlaying || isActivelyPlaying)
+        if localEngine {
+            orbitEngine.stop()
+            isUsingAudioEngine = false
+        }
         playbackError = nil
         syncedSeekID = nil
+        currentTime = position
         let item = AVPlayerItem(url: episode.audioURL)
         observeItem(item)
         player.replaceCurrentItem(with: item)
@@ -231,7 +367,12 @@ final class AudioPlayer {
     }
 
     func pause() {
-        player.pause()
+        if isUsingAudioEngine {
+            orbitEngine.pause()
+            currentTime = orbitEngine.currentTime
+        } else {
+            player.pause()
+        }
         saveProgress()
         flushStats()
     }
@@ -247,9 +388,10 @@ final class AudioPlayer {
     }
 
     private func flushStats(finished: Int = 0) {
-        defer { pendingListened = 0; pendingContent = 0 }
+        defer { pendingListened = 0; pendingContent = 0; pendingSmartSpeedSaved = 0 }
         guard let episode, let context = AppEnvironment.container?.mainContext else { return }
-        ListeningStats.record(episode, listened: pendingListened, content: pendingContent, finished: finished, context: context)
+        ListeningStats.record(episode, listened: pendingListened, content: pendingContent,
+                              smartSpeedSaved: pendingSmartSpeedSaved, finished: finished, context: context)
     }
 
     func skip(by seconds: TimeInterval) {
@@ -264,10 +406,16 @@ final class AudioPlayer {
             updateNowPlaying()
             if !chapters.isEmpty { NotificationCenter.default.post(name: .orbitChaptersChanged, object: nil) }
         }
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
-            Task { @MainActor in
-                self?.saveProgress()
-                self?.updateNowPlaying()
+        if isUsingAudioEngine {
+            orbitEngine.seek(to: target)
+            saveProgress()
+            updateNowPlaying()
+        } else {
+            player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
+                Task { @MainActor in
+                    self?.saveProgress()
+                    self?.updateNowPlaying()
+                }
             }
         }
     }
@@ -346,7 +494,7 @@ final class AudioPlayer {
     func setSleepTimer(_ timer: SleepTimer) {
         sleepTask?.cancel()
         sleepTask = nil
-        player.volume = 1
+        setOutputVolume(1)
         sleepTimer = timer
         guard case .at(let date) = timer else { return }
         sleepTask = Task { [weak self] in
@@ -357,13 +505,18 @@ final class AudioPlayer {
             let steps = 16
             for step in 1...steps {
                 guard !Task.isCancelled else { return }
-                self.player.volume = Float(steps - step) / Float(steps)
+                self.setOutputVolume(Float(steps - step) / Float(steps))
                 try? await Task.sleep(for: .seconds(fade / Double(steps)))
             }
             guard !Task.isCancelled else { return }
             self.pause()
             self.setSleepTimer(.off)
         }
+    }
+
+    private func setOutputVolume(_ value: Float) {
+        player.volume = value
+        orbitEngine.volume = value
     }
 
     func setSleepTimer(minutes: Int) {
@@ -440,6 +593,25 @@ final class AudioPlayer {
 
     // MARK: - Internals
 
+    private func engineTick(time: TimeInterval, wall: Double, audio: Double, smartSaved: Double) {
+        if wall > 0 {
+            pendingListened += wall
+            pendingContent += audio
+            pendingSmartSpeedSaved += smartSaved
+            if pendingListened >= 30 { flushStats() }
+        }
+        guard time.isFinite, !isScrubbing, syncedSeekID == nil else { return }
+        currentTime = time
+        if updateCurrentChapterIndex() {
+            updateNowPlaying()
+            if !chapters.isEmpty { NotificationCenter.default.post(name: .orbitChaptersChanged, object: nil) }
+        } else if smartSaved > 0.1 {
+            // Keep Lock Screen elapsed time in step as Smart Speed skips pauses.
+            updateNowPlaying()
+        }
+        if Date.now.timeIntervalSince(lastSaved) > 20 { saveProgress(sync: false) }
+    }
+
     private func tick(_ seconds: TimeInterval) {
         if isPlaying && !isBuffering {
             let now = Date.now
@@ -482,7 +654,7 @@ final class AudioPlayer {
     /// Defer a remote update while this item is actively playing on this device.
     func applySyncedPlayback(to episode: Episode, position: Double, played: Bool) -> Bool {
         let current = isCurrent(episode)
-        guard !current || player.timeControlStatus == .paused else { return false }
+        guard !current || !isActivelyPlaying else { return false }
         let position = played || !position.isFinite ? 0 : max(0, position)
         guard episode.playbackPosition != position || episode.isPlayed != played else { return true }
         episode.playbackPosition = position
@@ -491,11 +663,15 @@ final class AudioPlayer {
             currentTime = position
             updateCurrentChapterIndex()
             lastSaved = .now
-            let seekID = UUID()
-            syncedSeekID = seekID
-            player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) { [weak self] _ in
-                Task { @MainActor in
-                    if self?.syncedSeekID == seekID { self?.syncedSeekID = nil }
+            if isUsingAudioEngine {
+                orbitEngine.seek(to: position)
+            } else {
+                let seekID = UUID()
+                syncedSeekID = seekID
+                player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) { [weak self] _ in
+                    Task { @MainActor in
+                        if self?.syncedSeekID == seekID { self?.syncedSeekID = nil }
+                    }
                 }
             }
             updateNowPlaying()
@@ -504,35 +680,46 @@ final class AudioPlayer {
         return true
     }
 
-    private func observeItem(_ item: AVPlayerItem) {
+    private func clearItemObservers() {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
+        endObserver = nil
+        failureObserver = nil
         itemStatusObservation?.invalidate()
         itemStatusObservation = nil
+    }
+
+    private func handleEpisodeDidFinish() {
+        guard let episode else { return }
+        episode.isPlayed = true
+        episode.playbackPosition = 0
+        try? episode.modelContext?.save()
+        ListeningSync.shared.recordPlayback([episode])
+        currentTime = 0
+        updateCurrentChapterIndex()
+        DownloadManager.shared.episodePlayed(episode)
+        flushStats(finished: 1)
+        if sleepTimer == .endOfEpisode {
+            setSleepTimer(.off)
+        } else {
+            playNextInQueue()
+        }
+    }
+
+    private func observeItem(_ item: AVPlayerItem) {
+        clearItemObservers()
 
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let episode = self.episode else { return }
-                episode.isPlayed = true
-                episode.playbackPosition = 0
-                try? episode.modelContext?.save()
-                ListeningSync.shared.recordPlayback([episode])
-                self.currentTime = 0
-                self.updateCurrentChapterIndex()
-                DownloadManager.shared.episodePlayed(episode)
-                self.flushStats(finished: 1)
-                if self.sleepTimer == .endOfEpisode {
-                    self.setSleepTimer(.off)
-                } else {
-                    self.playNextInQueue()
-                }
+                guard let self, !self.isUsingAudioEngine else { return }
+                self.handleEpisodeDidFinish()
             }
         }
 
         failureObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self, weak item] note in
             let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             MainActor.assumeIsolated {
-                guard let self, let item, self.player.currentItem === item else { return }
+                guard let self, !self.isUsingAudioEngine, let item, self.player.currentItem === item else { return }
                 self.handlePlaybackFailure(error)
             }
         }
@@ -541,7 +728,7 @@ final class AudioPlayer {
             guard observedItem.status == .failed else { return }
             let error = observedItem.error
             Task { @MainActor in
-                guard let self, self.player.currentItem === observedItem else { return }
+                guard let self, !self.isUsingAudioEngine, self.player.currentItem === observedItem else { return }
                 self.handlePlaybackFailure(error)
             }
         }
@@ -587,7 +774,11 @@ final class AudioPlayer {
               let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
         switch type {
         case .began:
-            wasPlayingBeforeInterruption = isPlaying || player.timeControlStatus != .paused
+            wasPlayingBeforeInterruption = isPlaying || isActivelyPlaying
+            if isUsingAudioEngine {
+                orbitEngine.pause()
+                currentTime = orbitEngine.currentTime
+            }
             saveProgress()
             flushStats()
         case .ended:
@@ -606,7 +797,7 @@ final class AudioPlayer {
     private func handleRouteChange(_ note: Notification) {
         guard let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
-        if reason == .oldDeviceUnavailable, isPlaying || player.timeControlStatus != .paused {
+        if reason == .oldDeviceUnavailable, isPlaying || isActivelyPlaying {
             pause()
         }
     }

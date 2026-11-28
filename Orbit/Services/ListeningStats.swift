@@ -3,7 +3,7 @@ import SwiftData
 
 @MainActor
 enum ListeningStats {
-    static func record(_ episode: Episode, listened: Double, content: Double, finished: Int, context: ModelContext) {
+    static func record(_ episode: Episode, listened: Double, content: Double, smartSpeedSaved: Double = 0, finished: Int, context: ModelContext) {
         guard listened > 0 || finished > 0, let podcast = episode.podcast else { return }
         let day = Calendar.current.startOfDay(for: .now)
         let feed = podcast.feedURL.absoluteString
@@ -19,6 +19,9 @@ enum ListeningStats {
         entry.showTitle = podcast.title
         entry.listened += listened
         entry.content += content
+        if smartSpeedSaved > 0 {
+            entry.smartSpeedSaved = (entry.smartSpeedSaved ?? 0) + smartSpeedSaved
+        }
         entry.finished += finished
         try? context.save()
     }
@@ -53,6 +56,7 @@ enum ListeningStats {
     struct Summary {
         var listened: Double = 0
         var saved: Double = 0
+        var smartSpeedSaved: Double = 0
         var finished = 0
         var streak = 0
         var buckets: [Bucket] = []
@@ -66,6 +70,7 @@ enum ListeningStats {
         var s = Summary()
         s.listened = inRange.reduce(0) { $0 + $1.listened }
         s.saved = max(0, inRange.reduce(0) { $0 + $1.content } - s.listened)
+        s.smartSpeedSaved = inRange.reduce(0) { $0 + ($1.smartSpeedSaved ?? 0) }
         s.finished = inRange.reduce(0) { $0 + $1.finished }
         s.streak = streak(days: days)
 

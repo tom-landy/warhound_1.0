@@ -10,6 +10,8 @@ struct SettingsView: View {
     @AppStorage(DownloadManager.wifiOnlyKey) private var wifiOnly = true
     @AppStorage(DownloadManager.removePlayedKey) private var removePlayed = true
     @AppStorage(DownloadManager.keepPerShowKey) private var keepPerShow = 1
+    @AppStorage(VoiceBoost.storageKey) private var voiceBoost: VoiceBoost = .off
+    @AppStorage(SmartSpeed.storageKey) private var smartSpeed: SmartSpeed = .off
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(DownloadManager.self) private var downloads
@@ -88,6 +90,23 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Voice Boost", selection: $voiceBoost) {
+                        ForEach(VoiceBoost.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    Picker("Smart Speed", selection: $smartSpeed) {
+                        ForEach(SmartSpeed.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                } header: {
+                    Text("Audio Engine")
+                } footer: {
+                    Text("Voice Boost evens out quiet voices and trims rumble. Smart Speed shortens silences without rushing speech. Applies to downloaded episodes; override per show in its ⋯ menu.")
+                }
+
+                Section {
                     Toggle("Sync with iCloud", isOn: $syncEnabled)
                     if syncEnabled {
                         LabeledContent("Status", value: syncStatus)
@@ -146,6 +165,8 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showsImport) { ImportView() }
             .onChange(of: keepPerShow) { FeedService.keepLatestDownloaded(context: context) }
+            .onChange(of: voiceBoost) { _, new in AudioPlayer.shared.applyDefaultVoiceBoost(new) }
+            .onChange(of: smartSpeed) { _, new in AudioPlayer.shared.applyDefaultSmartSpeed(new) }
             .task(id: subscriptions.count) { exportURL = OPML.exportFile(subscriptions) }
             .onChange(of: theme) { _, new in
                 new.applyIcon(matchIcon)
