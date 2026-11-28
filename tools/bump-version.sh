@@ -1,13 +1,21 @@
 #!/bin/sh
-# Bumps the app version by one step (0.10 -> 0.11) for the iPhone and watch apps,
-# and sets the build number to match (11). Run before each update:
-#   tools/bump-version.sh
+# Bumps the build number (CURRENT_PROJECT_VERSION) by 1 and the marketing version
+# by one minor/patch step (e.g. 1.0 -> 1.1) across iPhone, Watch and Widgets.
+# Pass an explicit version to set MARKETING_VERSION directly:
+#   tools/bump-version.sh 1.0
 set -e
 cd "$(dirname "$0")/.."
 P=Orbit.xcodeproj/project.pbxproj
-current=$(grep -m1 -o 'MARKETING_VERSION = 0\.[0-9]*;' "$P" | grep -o '0\.[0-9]*')
-minor=${current#0.}
-next=$((minor + 1))
-sed -i.bak "s/MARKETING_VERSION = 0\.$minor;/MARKETING_VERSION = 0.$next;/g; s/CURRENT_PROJECT_VERSION = $minor;/CURRENT_PROJECT_VERSION = $next;/g" "$P"
+current_ver=$(grep -m1 -o 'MARKETING_VERSION = [0-9][0-9.]*;' "$P" | grep -o '[0-9][0-9.]*')
+current_build=$(grep -m1 -o 'CURRENT_PROJECT_VERSION = [0-9]*;' "$P" | grep -o '[0-9]*')
+next_build=$((current_build + 1))
+if [ -n "$1" ]; then
+    next_ver="$1"
+else
+    prefix=${current_ver%.*}
+    last=${current_ver##*.}
+    next_ver="$prefix.$((last + 1))"
+fi
+sed -i.bak "s/MARKETING_VERSION = $current_ver;/MARKETING_VERSION = $next_ver;/g; s/CURRENT_PROJECT_VERSION = $current_build;/CURRENT_PROJECT_VERSION = $next_build;/g" "$P"
 rm -f "$P.bak"
-echo "0.$minor -> 0.$next"
+echo "$current_ver ($current_build) -> $next_ver ($next_build)"
