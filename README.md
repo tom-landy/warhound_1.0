@@ -24,7 +24,7 @@ Screenshots use built-in demo data. Regenerate them from Actions → iOS build �
 - **Chapters & show notes**: Reads Podcasting 2.0 JSON chapters, MP3 ID3 `CHAP` frames and AAC chapter tracks; renders show notes from feed HTML (paragraphs, bold headings, nested bullets, one link per line, tappable timestamps). Notes take the longest of `description`, `itunes:summary` and `content:encoded`, since Relay-style feeds keep the full notes in the last. Swipe up on the player, or tap the Notes handle, to open them.
 - **Smart Playlists**: Custom rule-based playlists filtered by shows, unplayed status, downloaded status, maximum duration and sort order.
 - **iCloud Listening Sync**: Optional private CloudKit sync (end-to-end encrypted payloads and silent push updates) for followed shows, playback positions, played status and smart playlists.
-- **Apple Watch, CarPlay & Widgets**: Watch companion app (`WatchConnectivity`), CarPlay tabs (Latest, Downloaded, Library, Up Next and Chapters), interactive Home Screen / Lock Screen widgets, Siri / App Shortcuts, Spotlight search, Home Screen Quick Actions, background feed refresh and listening stats.
+- **Apple Watch, CarPlay & Widgets**: Watch companion app (`WatchConnectivity`), CarPlay tabs (Latest, Downloaded, Library, Up Next and Chapters), interactive Home Screen / Lock Screen widgets and iOS 18 Control Centre Play/Pause control, Siri / App Shortcuts, Spotlight search, Home Screen Quick Actions, background feed refresh and listening stats.
 - **Themes**: Ten colour themes (orange by default) with Light, Dark and System appearance, plus matching alternate Home Screen app icons.
 
 App Store submission pack (listing text, privacy, screenshots, upload from Xcode): [docs/APPSTORE.md](docs/APPSTORE.md).
@@ -84,9 +84,9 @@ the change in `Orbit/Views/AccentTheme.swift` (colours and the in-app `LogoView`
 The Xcode project uses a synchronised folder, so any file added under `Orbit/` is picked up
 automatically with no project-file edits.
 
-Version: shown in Settings → About. Each update goes up by one (0.43, 0.44, 0.45…);
+Version: shown in Settings → About. Each update goes up by one (0.48, 0.49, 0.50…);
 run `tools/bump-version.sh` before committing an update. It bumps the iPhone, iPad, watch
-and widget targets together and keeps the build number in step (0.44 → build 44), which
+and widget targets together and keeps the build number in step (0.49 → build 49), which
 TestFlight needs.
 
 `.github/workflows/ios.yml` builds for the simulator on every push to `main` and on pull requests.
