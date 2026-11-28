@@ -6,7 +6,6 @@ struct DownloadsView: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Episode> { $0.localFileName != nil }, sort: \Episode.downloadedAt, order: .reverse)
     private var downloaded: [Episode]
-    @State private var confirmDeleteAll = false
 
     private var inProgress: [Episode] {
         let keys = Array(downloads.active)
@@ -54,16 +53,6 @@ struct DownloadsView: View {
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await FeedService.refreshAll(context: context) }
-        .toolbar {
-            if !downloaded.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Delete All", role: .destructive) { confirmDeleteAll = true }
-                }
-            }
-        }
-        .confirmationDialog("Delete all \(downloaded.count) downloads?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
-            Button("Delete \(totalSize)", role: .destructive) { downloads.removeAll() }
-        }
     }
 }
 

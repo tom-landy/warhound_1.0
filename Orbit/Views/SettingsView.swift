@@ -16,6 +16,7 @@ struct SettingsView: View {
     @Query(filter: #Predicate<Podcast> { $0.isSubscribed }, sort: \Podcast.title) private var subscriptions: [Podcast]
     @State private var showsImport = false
     @State private var confirmMarkAll = false
+    @State private var confirmDeleteDownloads = false
     @State private var exportURL: URL?
 
     private let columns = [GridItem(.adaptive(minimum: 58), spacing: 14)]
@@ -73,6 +74,13 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("Manage Downloads", value: storageUsed)
                     }
+                    Button("Delete All Downloads", role: .destructive) { confirmDeleteDownloads = true }
+                        .disabled(downloads.downloadedEpisodes().isEmpty)
+                        .confirmationDialog("Delete all downloads?", isPresented: $confirmDeleteDownloads, titleVisibility: .visible) {
+                            Button("Delete \(storageUsed)", role: .destructive) { downloads.removeAll() }
+                        } message: {
+                            Text("Episodes stay in your library and can be downloaded again.")
+                        }
                 } header: {
                     Text("Downloads")
                 } footer: {
