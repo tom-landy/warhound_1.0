@@ -72,7 +72,9 @@ struct LatestView: View {
                         ForEach(Filter.allCases, id: \.self) { Text($0.rawValue) }
                     }
                     .pickerStyle(.segmented)
-                    .fixedSize()
+                    // A set width gives both segments the same size; sized to fit, the
+                    // longer label got a wider segment and the pill looked lopsided.
+                    .frame(width: 250)
                 }
             }
         }
