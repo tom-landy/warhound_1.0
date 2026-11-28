@@ -149,6 +149,7 @@ jobs:
           xcrun simctl launch "$UDID" com.warhound.orbit
           sleep 5
           xcrun simctl io "$UDID" screenshot 0-empty.png
+          xcrun simctl shutdown "$UDID" || true
           sips --resampleWidth 590 *.png >/dev/null
           # iPad
           IPAD=$(xcrun simctl list devices available -j | python3 -c '

@@ -275,6 +275,16 @@ final class AudioPlayer {
 
         orbitEngine.stop()
         isUsingAudioEngine = false
+        if DemoData.isActive && local == nil {
+            player.pause()
+            clearItemObservers()
+            player.replaceCurrentItem(with: nil)
+            isPlaying = false
+            isBuffering = false
+            updateNowPlaying()
+            announce()
+            return
+        }
         let item = AVPlayerItem(url: local ?? episode.audioURL)
         observeItem(item)
         player.replaceCurrentItem(with: item)
@@ -735,6 +745,7 @@ final class AudioPlayer {
     }
 
     private func handlePlaybackFailure(_ error: Error?) {
+        guard !DemoData.isActive else { return }
         isPlaying = false
         isBuffering = false
         saveProgress()
