@@ -40,57 +40,100 @@ private struct SmartPlaylistDetail: View {
     @State private var store = SmartPlaylists.shared
     @State private var editing: SmartPlaylist?
     @State private var confirmDelete = false
-    @Environment(AudioPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
-    @Query private var episodes: [Episode]
 
     var body: some View {
         if let playlist = store.items.first(where: { $0.id == id }) {
-            let matches = matches(for: playlist)
-            List {
-                Button {
-                    player.playInOrder(matches)
-                } label: {
-                    Label("Play in Order", systemImage: "play.fill")
+            SmartPlaylistContent(playlist: playlist)
+                .id(queryIdentity(for: playlist))
+                .navigationTitle(playlist.name)
+                .toolbar {
+                    Menu("Playlist Options", systemImage: "ellipsis.circle") {
+                        Button("Edit Playlist", systemImage: "pencil") { editing = playlist }
+                        Button("Delete Playlist", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                    }
                 }
-                .disabled(matches.isEmpty)
-                ForEach(matches) { episode in
-                    EpisodeRow(episode: episode, showsPodcast: true)
+                .sheet(item: $editing) { SmartPlaylistEditor(playlist: $0) }
+                .confirmationDialog("Delete this playlist?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Delete Playlist", role: .destructive) {
+                        store.delete(id)
+                        dismiss()
+                    }
                 }
-                if matches.isEmpty {
-                    ContentUnavailableView("No Matching Episodes", systemImage: "line.3.horizontal.decrease",
-                                           description: Text("Edit the playlist to change its filters."))
-                }
-            }
-            .navigationTitle(playlist.name)
-            .toolbar {
-                Menu("Playlist Options", systemImage: "ellipsis.circle") {
-                    Button("Edit Playlist", systemImage: "pencil") { editing = playlist }
-                    Button("Delete Playlist", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                }
-            }
-            .sheet(item: $editing) { SmartPlaylistEditor(playlist: $0) }
-            .confirmationDialog("Delete this playlist?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete Playlist", role: .destructive) {
-                    store.delete(id)
-                    dismiss()
-                }
-            }
         } else {
             ContentUnavailableView("Playlist Unavailable", systemImage: "list.bullet.rectangle")
         }
     }
 
-    private func matches(for playlist: SmartPlaylist) -> [Episode] {
+    private func queryIdentity(for playlist: SmartPlaylist) -> String {
+        "\(playlist.id.uuidString)-\(playlist.unplayedOnly)-\(playlist.downloadedOnly)-\(playlist.maxMinutes)-\(playlist.order.rawValue)"
+    }
+}
+
+private struct SmartPlaylistContent: View {
+    let playlist: SmartPlaylist
+    @Environment(AudioPlayer.self) private var player
+    @Query private var episodes: [Episode]
+
+    init(playlist: SmartPlaylist) {
+        self.playlist = playlist
+        let sortOrder: SortOrder = playlist.order == .newest ? .reverse : .forward
+        let descriptor = FetchDescriptor<Episode>(
+            predicate: Self.predicate(for: playlist),
+            sortBy: [
+                SortDescriptor(\Episode.pubDate, order: sortOrder),
+                SortDescriptor(\Episode.key, order: .forward),
+            ]
+        )
+        _episodes = Query(descriptor)
+    }
+
+    var body: some View {
+        let matches = matchingEpisodes
+        List {
+            Button {
+                player.playInOrder(matches)
+            } label: {
+                Label("Play in Order", systemImage: "play.fill")
+            }
+            .disabled(matches.isEmpty)
+            ForEach(matches) { episode in
+                EpisodeRow(episode: episode, showsPodcast: true)
+            }
+            if matches.isEmpty {
+                ContentUnavailableView("No Matching Episodes", systemImage: "line.3.horizontal.decrease",
+                                       description: Text("Edit the playlist to change its filters."))
+            }
+        }
+    }
+
+    private var matchingEpisodes: [Episode] {
         episodes.filter { episode in
             guard let podcast = episode.podcast, podcast.isSubscribed else { return false }
-            let available = playlist.downloadedOnly
-                && (episode.localFileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
-            return playlist.includes(feed: podcast.feedURL, played: episode.isPlayed, downloaded: available,
-                                     duration: episode.duration)
-        }.sorted { first, second in
-            if first.pubDate == second.pubDate { return first.key < second.key }
-            return playlist.order == .newest ? first.pubDate > second.pubDate : first.pubDate < second.pubDate
+            return playlist.includes(feed: podcast.feedURL, played: episode.isPlayed,
+                                     downloaded: episode.isDownloaded, duration: episode.duration)
+        }
+    }
+
+    private static func predicate(for playlist: SmartPlaylist) -> Predicate<Episode>? {
+        let maxSeconds = Double(playlist.maxMinutes) * 60
+        switch (playlist.unplayedOnly, playlist.downloadedOnly, playlist.maxMinutes > 0) {
+        case (false, false, false):
+            return nil
+        case (true, false, false):
+            return #Predicate<Episode> { !$0.isPlayed }
+        case (false, true, false):
+            return #Predicate<Episode> { $0.localFileName != nil }
+        case (false, false, true):
+            return #Predicate<Episode> { $0.duration > 0 && $0.duration <= maxSeconds }
+        case (true, true, false):
+            return #Predicate<Episode> { !$0.isPlayed && $0.localFileName != nil }
+        case (true, false, true):
+            return #Predicate<Episode> { !$0.isPlayed && $0.duration > 0 && $0.duration <= maxSeconds }
+        case (false, true, true):
+            return #Predicate<Episode> { $0.localFileName != nil && $0.duration > 0 && $0.duration <= maxSeconds }
+        case (true, true, true):
+            return #Predicate<Episode> { !$0.isPlayed && $0.localFileName != nil && $0.duration > 0 && $0.duration <= maxSeconds }
         }
     }
 }

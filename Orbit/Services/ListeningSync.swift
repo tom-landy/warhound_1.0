@@ -32,6 +32,18 @@ final class ListeningSync {
         var systemFields: Data
     }
 
+    private struct RemoteEntry {
+        var revision: Revision
+        var record: CKRecord
+        var systemFields: Data
+    }
+
+    private enum SyncOutcome {
+        case synced
+        case stopped
+        case retry(after: TimeInterval)
+    }
+
     enum Status: Equatable {
         case idle, syncing, synced, unavailable, differentAccount, retrying
     }
@@ -39,12 +51,17 @@ final class ListeningSync {
     private(set) var status = Status.idle
     @ObservationIgnored private var journal: Journal?
     @ObservationIgnored private var scheduled: Task<Void, Never>?
+    @ObservationIgnored private var scheduledAt: Date?
+    @ObservationIgnored private var activeSync: Task<TimeInterval?, Never>?
     @ObservationIgnored private var isSyncing = false
+    @ObservationIgnored private var needsSyncAgain = false
+    @ObservationIgnored private var retryCount = 0
     @ObservationIgnored private var differentAccount = false
     @ObservationIgnored private var token: CKServerChangeToken?
     @ObservationIgnored private var zoneReady = false
-    @ObservationIgnored private var remote: [String: (revision: Revision, record: CKRecord)] = [:]
+    @ObservationIgnored private var remote: [String: RemoteEntry] = [:]
     @ObservationIgnored private var applied: [String: String] = [:]
+    @ObservationIgnored private var stateDirty = false
     @ObservationIgnored private var feedRetryAfter: [URL: Date] = [:]
     @ObservationIgnored private var restored = false
     private let subscriptionID = "orbit-listening-changes"
@@ -88,35 +105,86 @@ final class ListeningSync {
         }
     }
 
-    func schedule() {
-        guard enabled, scheduled == nil else { return }
+    func schedule(delay: TimeInterval = 3) {
+        guard enabled else { return }
+        if isSyncing {
+            needsSyncAgain = true
+            return
+        }
+        let wait = max(0, delay)
+        let fireAt = Date.now.addingTimeInterval(wait)
+        if scheduled != nil, let scheduledAt, scheduledAt <= fireAt { return }
+        scheduled?.cancel()
+        scheduledAt = fireAt
         scheduled = Task {
-            try? await Task.sleep(for: .seconds(3))
+            if wait > 0 {
+                try? await Task.sleep(for: .seconds(wait))
+            }
+            guard !Task.isCancelled else { return }
             scheduled = nil
+            scheduledAt = nil
             await sync()
         }
     }
 
     func sync() async {
-        guard enabled, !isSyncing, let context = AppEnvironment.container?.mainContext,
+        guard enabled, AppEnvironment.container?.mainContext != nil,
               let bundleID = Bundle.main.bundleIdentifier else { return }
+        if let activeSync {
+            needsSyncAgain = true
+            _ = await activeSync.value
+            return
+        }
+        scheduled?.cancel()
+        scheduled = nil
+        scheduledAt = nil
         isSyncing = true
-        status = .syncing
-        defer { isSyncing = false }
 
+        let task = Task<TimeInterval?, Never> { @MainActor in
+            guard let context = AppEnvironment.container?.mainContext else { return nil }
+            var retryAfter: TimeInterval?
+            repeat {
+                needsSyncAgain = false
+                switch await syncOnce(context: context, bundleID: bundleID) {
+                case .synced:
+                    retryCount = 0
+                    retryAfter = nil
+                case .stopped:
+                    retryCount = 0
+                    needsSyncAgain = false
+                    retryAfter = nil
+                case .retry(let delay):
+                    needsSyncAgain = false
+                    retryAfter = delay
+                }
+            } while needsSyncAgain && enabled
+            return retryAfter
+        }
+        activeSync = task
+        let retryAfter = await task.value
+        activeSync = nil
+        isSyncing = false
+
+        if let retryAfter, enabled {
+            schedule(delay: retryAfter)
+        }
+    }
+
+    private func syncOnce(context: ModelContext, bundleID: String) async -> SyncOutcome {
+        status = .syncing
         let cloud = CKContainer(identifier: "iCloud." + bundleID)
         do {
             guard try await cloud.accountStatus() == .available else {
                 status = .unavailable
-                return
+                return .stopped
             }
             let account = try await cloud.userRecordID().recordName
-            guard enabled else { return }
+            guard enabled else { return .stopped }
             var journal = try loadJournal()
             differentAccount = journal.account != nil && journal.account != account
             guard !differentAccount else {
                 status = .differentAccount
-                return
+                return .stopped
             }
             if journal.account == nil {
                 journal.account = account
@@ -135,26 +203,61 @@ final class ListeningSync {
             }
             try await subscribeIfNeeded(database)
             try await pull(from: database)
-            guard enabled else { return }
+            guard enabled else { return .stopped }
             try seedIfNeeded(context)
             try await applyRemote(in: context)
-            guard enabled else { return }
+            guard enabled else { return .stopped }
             try await push(to: database)
             try persistState()
             status = .synced
+            return .synced
         } catch let error as CKError where [.zoneNotFound, .changeTokenExpired].contains(error.code) {
             zoneReady = false
             token = nil
             remote.removeAll()
             applied.removeAll()
+            stateDirty = true
             try? persistState()
             status = .retrying
+            retryCount += 1
+            return .retry(after: retryCount == 1 ? 0 : backoffDelay(for: error))
         } catch {
             status = .retrying
+            retryCount += 1
+            return .retry(after: backoffDelay(for: error))
         }
     }
 
+    private func backoffDelay(for error: Error) -> TimeInterval {
+        let exponent = min(max(0, retryCount - 1), 6)
+        let base = min(300.0, 5.0 * Double(1 << exponent))
+        let retryAfter = (error as? CKError)?.retryAfterSeconds ?? 0
+        return max(base, retryAfter)
+    }
+
     // MARK: - Saved state
+
+    private static func encodeSystemFields(_ record: CKRecord) -> Data {
+        let coder = NSKeyedArchiver(requiringSecureCoding: true)
+        record.encodeSystemFields(with: coder)
+        coder.finishEncoding()
+        return coder.encodedData
+    }
+
+    private func storeRemote(revision: Revision, record: CKRecord) {
+        remote[revision.change.key] = RemoteEntry(
+            revision: revision,
+            record: record,
+            systemFields: Self.encodeSystemFields(record)
+        )
+        stateDirty = true
+    }
+
+    private func markApplied(key: String, id: String) {
+        guard applied[key] != id else { return }
+        applied[key] = id
+        stateDirty = true
+    }
 
     private func restoreState(from journal: Journal) {
         guard !restored else { return }
@@ -165,23 +268,23 @@ final class ListeningSync {
         for (key, cached) in journal.cache ?? [:] {
             guard let coder = try? NSKeyedUnarchiver(forReadingFrom: cached.systemFields) else { continue }
             coder.requiresSecureCoding = true
-            if let record = CKRecord(coder: coder) { remote[key] = (cached.revision, record) }
+            if let record = CKRecord(coder: coder) {
+                remote[key] = RemoteEntry(revision: cached.revision, record: record, systemFields: cached.systemFields)
+            }
             coder.finishDecoding()
         }
         applied = journal.applied ?? [:]
+        stateDirty = false
     }
 
     private func persistState() throws {
+        guard stateDirty else { return }
         var journal = try loadJournal()
         journal.token = token.flatMap { try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) }
-        journal.cache = remote.mapValues { entry in
-            let coder = NSKeyedArchiver(requiringSecureCoding: true)
-            entry.record.encodeSystemFields(with: coder)
-            coder.finishEncoding()
-            return CachedRecord(revision: entry.revision, systemFields: coder.encodedData)
-        }
+        journal.cache = remote.mapValues { CachedRecord(revision: $0.revision, systemFields: $0.systemFields) }
         journal.applied = applied
         try save(journal)
+        stateDirty = false
     }
 
     // MARK: - Change notifications
@@ -246,16 +349,31 @@ final class ListeningSync {
             let page = try await database.recordZoneChanges(inZoneWith: zoneID, since: token)
             guard enabled else { return }
             for result in page.modificationResultsByID.values {
-                let record = try result.get().record
+                let record: CKRecord
+                do {
+                    record = try result.get().record
+                } catch {
+                    continue
+                }
                 guard record.recordType == recordType, let data = record.encryptedValues[payload] as? Data else { continue }
-                let revision = try JSONDecoder().decode(Revision.self, from: data)
-                remote[revision.change.key] = (revision, record)
+                do {
+                    let revision = try JSONDecoder().decode(Revision.self, from: data)
+                    storeRemote(revision: revision, record: record)
+                } catch {
+                    // Ignore corrupt or future-schema records so the change token can advance.
+                    continue
+                }
             }
             if !page.deletions.isEmpty {
                 let deleted = Set(page.deletions.map(\.recordID))
+                let before = remote.count
                 remote = remote.filter { !deleted.contains($0.value.record.recordID) }
+                if remote.count != before { stateDirty = true }
             }
-            token = page.changeToken
+            if token != page.changeToken {
+                token = page.changeToken
+                stateDirty = true
+            }
             moreComing = page.moreComing
         } while moreComing
     }
@@ -287,7 +405,7 @@ final class ListeningSync {
                 applySubscription(true, to: podcast)
             }
             try context.save()
-            applied[revision.change.key] = revision.id
+            markApplied(key: revision.change.key, id: revision.id)
             SpotlightIndex.schedule(context: context)
         }
         let playback = try revisions.filter { revision in
@@ -295,8 +413,19 @@ final class ListeningSync {
             return try shouldApply(revision)
         }
         if !playback.isEmpty {
-            let episodes = try context.fetch(FetchDescriptor<Episode>())
-            let byKey = Dictionary(episodes.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+            let keys = Array(Set(playback.compactMap { revision -> String? in
+                guard case .playback(let key, _, _) = revision.change else { return nil }
+                return key
+            }))
+            var byKey: [String: Episode] = [:]
+            byKey.reserveCapacity(keys.count)
+            for start in stride(from: 0, to: keys.count, by: 200) {
+                let chunk = Array(keys[start..<min(start + 200, keys.count)])
+                let fetched = try context.fetch(FetchDescriptor<Episode>(predicate: #Predicate { chunk.contains($0.key) }))
+                for episode in fetched where byKey[episode.key] == nil {
+                    byKey[episode.key] = episode
+                }
+            }
             var updated: [Revision] = []
             for revision in playback {
                 guard case .playback(let key, let position, let played) = revision.change,
@@ -304,13 +433,15 @@ final class ListeningSync {
                       AudioPlayer.shared.applySyncedPlayback(to: episode, position: position, played: played) else { continue }
                 updated.append(revision)
             }
-            try context.save()
-            for revision in updated { applied[revision.change.key] = revision.id }
+            if !updated.isEmpty {
+                try context.save()
+                for revision in updated { markApplied(key: revision.change.key, id: revision.id) }
+            }
         }
         for revision in revisions {
             guard case .playlist(let id, let playlist) = revision.change, try shouldApply(revision) else { continue }
             SmartPlaylists.shared.apply(playlist, id: id)
-            applied[revision.change.key] = revision.id
+            markApplied(key: revision.change.key, id: revision.id)
         }
     }
 
@@ -356,8 +487,8 @@ final class ListeningSync {
             switch result.saveResults[id] {
             case .success(let record):
                 let key = revision.change.key
-                remote[key] = (revision, record)
-                applied[key] = revision.id
+                storeRemote(revision: revision, record: record)
+                markApplied(key: key, id: revision.id)
                 if journal.pending[key]?.id == revision.id { journal.pending.removeValue(forKey: key) }
             case .failure(let error):
                 failure = error

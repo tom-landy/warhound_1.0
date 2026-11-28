@@ -270,9 +270,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func loadArtwork(_ url: URL?, apply: @escaping (UIImage) -> Void) {
         guard let url else { return }
         if let cached = Self.artwork.object(forKey: url as NSURL) { apply(cached); return }
+        let targetSize = CPListItem.maximumImageSize
+        let pixels = ArtworkCache.bucket(max(targetSize.width, targetSize.height) * 3)
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) else { return }
-            let scaled = image.squareFitted(to: CPListItem.maximumImageSize)
+            guard let image = await ArtworkCache.shared.image(url, size: pixels) else { return }
+            let scaled = image.squareFitted(to: targetSize)
             Self.artwork.setObject(scaled, forKey: url as NSURL)
             apply(scaled)
         }

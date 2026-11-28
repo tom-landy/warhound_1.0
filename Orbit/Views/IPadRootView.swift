@@ -184,6 +184,7 @@ private struct NowPlayingCard: View {
                     }
                 }
                 if part != .artwork {
+                PlaybackErrorBanner()
                 ScrubberView()
                 HStack {
                     if !large { SpeedMenuButton().foregroundStyle(.secondary) }

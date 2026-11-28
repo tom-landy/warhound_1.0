@@ -16,6 +16,7 @@ final class AudioPlayer {
     private(set) var episode: Episode?
     private(set) var isPlaying = false
     private(set) var isBuffering = false
+    private(set) var playbackError: String?
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     /// Current speed. If the show has its own speed, changing this updates that show;
@@ -43,15 +44,11 @@ final class AudioPlayer {
 
     private(set) var sleepTimer: SleepTimer = .off
     private(set) var chapters: [Chapter] = []
-    @ObservationIgnored private var lastChapterIndex: Int?
+    private(set) var currentChapterIndex: Int?
 
     var defaultSpeed: Float {
         let saved = UserDefaults.standard.float(forKey: "playbackSpeed")
         return saved > 0 ? saved : 1.0
-    }
-
-    var currentChapterIndex: Int? {
-        chapters.lastIndex { $0.start <= currentTime + 0.5 }
     }
 
     var currentChapter: Chapter? { currentChapterIndex.map { chapters[$0] } }
@@ -59,7 +56,11 @@ final class AudioPlayer {
     private let player = AVPlayer()
     private var timeObserver: Any?
     private var observations: [NSKeyValueObservation] = []
+    private var itemStatusObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
+    private var failureObserver: NSObjectProtocol?
+    private var sessionObservers: [NSObjectProtocol] = []
+    private var wasPlayingBeforeInterruption = false
     private var syncedSeekID: UUID?
     private var lastSynced: (key: String, position: Double)?
     private var lastSaved: Date = .distantPast
@@ -76,6 +77,7 @@ final class AudioPlayer {
         speed = saved > 0 ? saved : 1.0
         player.defaultRate = speed
         configureSession()
+        observeSession()
         configureRemoteCommands()
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
@@ -85,6 +87,7 @@ final class AudioPlayer {
             Task { @MainActor in
                 self?.isPlaying = status != .paused
                 self?.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                if status == .playing { self?.playbackError = nil }
                 self?.updateNowPlaying()
                 self?.announce()
             }
@@ -128,6 +131,7 @@ final class AudioPlayer {
         saveProgress()
         flushStats()
         self.episode = episode
+        playbackError = nil
         syncedSeekID = nil
         UserDefaults.standard.set(episode.key, forKey: Self.lastEpisodeKey)
         if episode.isPlayed {
@@ -146,11 +150,12 @@ final class AudioPlayer {
         artwork = nil
         loadArtwork(for: episode)
         chapters = episode.chapters
+        updateCurrentChapterIndex()
         if !episode.chaptersChecked { loadChapters(for: episode) }
 
         let local = episode.localFileURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         let item = AVPlayerItem(url: local ?? episode.audioURL)
-        observeEnd(of: item)
+        observeItem(item)
         player.replaceCurrentItem(with: item)
         if episode.playbackPosition > 0 {
             player.seek(to: CMTime(seconds: episode.playbackPosition, preferredTimescale: 600))
@@ -184,12 +189,45 @@ final class AudioPlayer {
     }
 
     func resume() {
+        if playbackError != nil {
+            retryPlayback()
+            return
+        }
         if let episode, episode.isPlayed {
             load(episode, autoplay: true)
             return
         }
         try? AVAudioSession.sharedInstance().setActive(true)
         player.playImmediately(atRate: speed)
+    }
+
+    /// Reloads the current episode from the current position after a playback error.
+    func retryPlayback() {
+        guard let episode else { return }
+        playbackError = nil
+        load(episode, autoplay: true)
+    }
+
+    /// Switches the loaded item from its downloaded file to the remote stream at the current
+    /// position before the file is removed from disk.
+    func switchToRemoteStreamIfLoaded(_ episode: Episode) {
+        guard isCurrent(episode) else { return }
+        guard let asset = player.currentItem?.asset as? AVURLAsset, asset.url.isFileURL else { return }
+        let position = currentTime
+        let wasPlaying = !episode.isPlayed && (isPlaying || player.timeControlStatus != .paused)
+        playbackError = nil
+        syncedSeekID = nil
+        let item = AVPlayerItem(url: episode.audioURL)
+        observeItem(item)
+        player.replaceCurrentItem(with: item)
+        if position > 0 {
+            player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
+        }
+        if wasPlaying {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            player.playImmediately(atRate: speed)
+        }
+        updateNowPlaying()
     }
 
     func pause() {
@@ -222,6 +260,10 @@ final class AudioPlayer {
         let target = max(0, duration > 0 ? min(time, duration - 1) : time)
         syncedSeekID = nil
         currentTime = target
+        if updateCurrentChapterIndex() {
+            updateNowPlaying()
+            if !chapters.isEmpty { NotificationCenter.default.post(name: .orbitChaptersChanged, object: nil) }
+        }
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
             Task { @MainActor in
                 self?.saveProgress()
@@ -357,10 +399,19 @@ final class AudioPlayer {
             try? episode.modelContext?.save()
             if self.episode?.key == key {
                 self.chapters = found
+                self.updateCurrentChapterIndex()
                 self.updateNowPlaying()
                 NotificationCenter.default.post(name: .orbitChaptersChanged, object: nil)
             }
         }
+    }
+
+    @discardableResult
+    private func updateCurrentChapterIndex() -> Bool {
+        let next = chapters.lastIndex { $0.start <= currentTime + 0.5 }
+        guard next != currentChapterIndex else { return false }
+        currentChapterIndex = next
+        return true
     }
 
     private nonisolated static func systemChapters(_ url: URL) async -> [Chapter]? {
@@ -405,9 +456,7 @@ final class AudioPlayer {
         guard seconds.isFinite, !isScrubbing, syncedSeekID == nil else { return }
         currentTime = seconds
         // Lock Screen and CarPlay show the chapter number, so refresh it when the chapter changes.
-        let chapterIndex = currentChapterIndex
-        if chapterIndex != lastChapterIndex {
-            lastChapterIndex = chapterIndex
+        if updateCurrentChapterIndex() {
             updateNowPlaying()
             if !chapters.isEmpty { NotificationCenter.default.post(name: .orbitChaptersChanged, object: nil) }
         }
@@ -440,6 +489,7 @@ final class AudioPlayer {
         episode.isPlayed = played
         if current {
             currentTime = position
+            updateCurrentChapterIndex()
             lastSaved = .now
             let seekID = UUID()
             syncedSeekID = seekID
@@ -454,8 +504,12 @@ final class AudioPlayer {
         return true
     }
 
-    private func observeEnd(of item: AVPlayerItem) {
+    private func observeItem(_ item: AVPlayerItem) {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
+
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let episode = self.episode else { return }
@@ -464,6 +518,7 @@ final class AudioPlayer {
                 try? episode.modelContext?.save()
                 ListeningSync.shared.recordPlayback([episode])
                 self.currentTime = 0
+                self.updateCurrentChapterIndex()
                 DownloadManager.shared.episodePlayed(episode)
                 self.flushStats(finished: 1)
                 if self.sleepTimer == .endOfEpisode {
@@ -473,10 +528,87 @@ final class AudioPlayer {
                 }
             }
         }
+
+        failureObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self, weak item] note in
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            MainActor.assumeIsolated {
+                guard let self, let item, self.player.currentItem === item else { return }
+                self.handlePlaybackFailure(error)
+            }
+        }
+
+        itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
+            guard observedItem.status == .failed else { return }
+            let error = observedItem.error
+            Task { @MainActor in
+                guard let self, self.player.currentItem === observedItem else { return }
+                self.handlePlaybackFailure(error)
+            }
+        }
+    }
+
+    private func handlePlaybackFailure(_ error: Error?) {
+        isPlaying = false
+        isBuffering = false
+        saveProgress()
+        flushStats()
+        playbackError = Self.errorMessage(for: error)
+        updateNowPlaying()
+        announce()
+    }
+
+    private static func errorMessage(for error: Error?) -> String {
+        if let urlError = error as? URLError, urlError.code == .notConnectedToInternet {
+            return "You’re offline. Check your connection and try again."
+        }
+        if let message = error?.localizedDescription, !message.isEmpty {
+            return message
+        }
+        return "Couldn’t play this episode."
     }
 
     private func configureSession() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
+    }
+
+    private func observeSession() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        sessionObservers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated { self?.handleInterruption(note) }
+        })
+        sessionObservers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated { self?.handleRouteChange(note) }
+        })
+    }
+
+    private func handleInterruption(_ note: Notification) {
+        guard let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+        switch type {
+        case .began:
+            wasPlayingBeforeInterruption = isPlaying || player.timeControlStatus != .paused
+            saveProgress()
+            flushStats()
+        case .ended:
+            let shouldResume = wasPlayingBeforeInterruption
+            wasPlayingBeforeInterruption = false
+            let rawOptions = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
+            if shouldResume && options.contains(.shouldResume) {
+                resume()
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    private func handleRouteChange(_ note: Notification) {
+        guard let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
+        if reason == .oldDeviceUnavailable, isPlaying || player.timeControlStatus != .paused {
+            pause()
+        }
     }
 
     private func configureRemoteCommands() {
@@ -541,8 +673,7 @@ final class AudioPlayer {
         guard let url = episode.displayArtwork else { return }
         let key = episode.key
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let image = UIImage(data: data),
+            guard let image = await ArtworkCache.shared.image(url, size: 768),
                   self.episode?.key == key else { return }
             self.artwork = Self.makeArtwork(image)
             self.updateNowPlaying()

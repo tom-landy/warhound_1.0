@@ -34,6 +34,8 @@ enum FeedError: LocalizedError {
 final class FeedParser: NSObject, XMLParserDelegate {
     private var feed = ParsedFeed()
     private var item: ParsedEpisode?
+    private var itemHasAudioEnclosure = false
+    private var itemHasMediaEnclosure = false
     private var stack: [String] = []
     private var text = ""
     private var sawChannel = false
@@ -61,8 +63,24 @@ final class FeedParser: NSObject, XMLParserDelegate {
             sawChannel = true
         case "item":
             item = ParsedEpisode()
+            itemHasAudioEnclosure = false
+            itemHasMediaEnclosure = false
         case "enclosure":
-            if let url = attributes["url"].flatMap(Self.url) { item?.audioURL = url }
+            if let url = attributes["url"].flatMap(Self.url) {
+                let type = (attributes["type"] ?? "").lowercased()
+                let isAudio = type.hasPrefix("audio/")
+                let isMedia = isAudio || type.hasPrefix("video/")
+                if isAudio && !itemHasAudioEnclosure {
+                    item?.audioURL = url
+                    itemHasAudioEnclosure = true
+                    itemHasMediaEnclosure = true
+                } else if isMedia && !itemHasMediaEnclosure {
+                    item?.audioURL = url
+                    itemHasMediaEnclosure = true
+                } else if item?.audioURL == nil {
+                    item?.audioURL = url
+                }
+            }
         case "itunes:image", "googleplay:image":
             // iTunes art wins over anything else found.
             if let url = (attributes["href"] ?? attributes["url"]).flatMap(Self.url) { setArtwork(url, preferred: name == "itunes:image") }
@@ -119,6 +137,8 @@ final class FeedParser: NSObject, XMLParserDelegate {
                     feed.items.append(current)
                 }
                 item = nil
+                itemHasAudioEnclosure = false
+                itemHasMediaEnclosure = false
                 return
             default: break
             }
@@ -147,24 +167,42 @@ final class FeedParser: NSObject, XMLParserDelegate {
         URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    private static let dateFormatters: [DateFormatter] = [
+    private static let dateFormats = [
         "EEE, dd MMM yyyy HH:mm:ss Z",
         "EEE, dd MMM yyyy HH:mm:ss zzz",
         "EEE, d MMM yyyy HH:mm:ss Z",
         "EEE, dd MMM yyyy HH:mm Z",
         "dd MMM yyyy HH:mm:ss Z",
-    ].map {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = $0
-        return f
+    ]
+    private static let dateFormattersKey = "Orbit.FeedParser.dateFormatters"
+    private static let isoFormatterKey = "Orbit.FeedParser.isoFormatter"
+
+    private static var threadDateFormatters: [DateFormatter] {
+        let dict = Thread.current.threadDictionary
+        if let cached = dict[dateFormattersKey] as? [DateFormatter] { return cached }
+        let formatters = dateFormats.map { format in
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = format
+            return f
+        }
+        dict[dateFormattersKey] = formatters
+        return formatters
+    }
+
+    private static var threadISOFormatter: ISO8601DateFormatter {
+        let dict = Thread.current.threadDictionary
+        if let cached = dict[isoFormatterKey] as? ISO8601DateFormatter { return cached }
+        let formatter = ISO8601DateFormatter()
+        dict[isoFormatterKey] = formatter
+        return formatter
     }
 
     static func date(_ string: String) -> Date? {
-        for f in dateFormatters {
+        for f in threadDateFormatters {
             if let d = f.date(from: string) { return d }
         }
-        return ISO8601DateFormatter().date(from: string)
+        return threadISOFormatter.date(from: string)
     }
 
     /// Accepts "3600", "59:59" or "1:02:03".

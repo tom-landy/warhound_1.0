@@ -11,14 +11,15 @@ struct LatestView: View {
     @Binding var tab: AppTab
     @SceneStorage("latestFilter") private var filter: Filter = .new
     @Environment(\.modelContext) private var context
-    @Query(sort: \Episode.pubDate, order: .reverse) private var episodes: [Episode]
+    @Query(filter: #Predicate<Podcast> { $0.isSubscribed }) private var subscribedShows: [Podcast]
+    @Query(filter: #Predicate<Episode> { !$0.isPlayed }, sort: \Episode.pubDate, order: .reverse) private var unplayedEpisodes: [Episode]
 
     private var subscribed: [Episode] {
-        episodes.filter { $0.podcast?.isSubscribed == true }
+        unplayedEpisodes.filter { $0.podcast?.isSubscribed == true }
     }
 
     private var followsAnything: Bool {
-        episodes.contains { $0.podcast?.isSubscribed == true }
+        !subscribedShows.isEmpty
     }
 
     private var inProgress: [Episode] {
@@ -31,7 +32,7 @@ struct LatestView: View {
     /// Unplayed only: played episodes stay in each show's page and All Episodes.
     private var latest: [Episode] {
         let resuming = Set(inProgress.map(\.key))
-        return subscribed.filter { !$0.isPlayed && !resuming.contains($0.key) }.prefix(80).map { $0 }
+        return subscribed.filter { !resuming.contains($0.key) }.prefix(80).map { $0 }
     }
 
     var body: some View {

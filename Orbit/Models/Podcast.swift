@@ -18,6 +18,8 @@ final class Podcast {
     /// Seconds to skip at the start of each episode.
     var skipIntro: Int = 0
     var websiteURL: URL?
+    var feedETag: String?
+    var feedLastModified: String?
 
     @Relationship(deleteRule: .cascade, inverse: \Episode.podcast)
     var episodes: [Episode] = []

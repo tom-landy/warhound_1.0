@@ -51,7 +51,7 @@ enum WidgetSync {
         let name = Insecure.MD5.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() + ".jpg"
         guard let destination = WidgetStore.artworkURL(name) else { return nil }
         if FileManager.default.fileExists(atPath: destination.path) { return name }
-        guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) else { return nil }
+        guard let image = await ArtworkCache.shared.image(url, size: ArtworkCache.bucket(240)) else { return nil }
         let small = image.squareFitted(to: CGSize(width: 240, height: 240))
         try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? small.jpegData(compressionQuality: 0.8)?.write(to: destination)

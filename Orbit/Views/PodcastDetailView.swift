@@ -56,13 +56,17 @@ struct PodcastDetailView: View {
                     }
                     Divider()
                     Button {
+                        var changed: [Episode] = []
                         for e in podcast.episodes {
-                            e.isPlayed = true
-                            e.playbackPosition = 0
+                            if !e.isPlayed || e.playbackPosition != 0 {
+                                e.isPlayed = true
+                                e.playbackPosition = 0
+                                changed.append(e)
+                            }
                             downloads.episodePlayed(e)
                         }
                         try? context.save()
-                        ListeningSync.shared.recordPlayback(podcast.episodes)
+                        if !changed.isEmpty { ListeningSync.shared.recordPlayback(changed) }
                     } label: { Label("Mark All as Played", systemImage: "checkmark.circle") }
                     ShareLink(item: podcast.websiteURL ?? podcast.feedURL, subject: Text(podcast.title)) {
                         Label("Share Show", systemImage: "square.and.arrow.up")

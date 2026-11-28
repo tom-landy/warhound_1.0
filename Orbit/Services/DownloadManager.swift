@@ -125,6 +125,7 @@ final class DownloadManager: NSObject {
     }
 
     func remove(_ episode: Episode) {
+        AudioPlayer.shared.switchToRemoteStreamIfLoaded(episode)
         if let url = episode.localFileURL, FileManager.default.fileExists(atPath: url.path) {
             do {
                 try FileManager.default.removeItem(at: url)
@@ -254,15 +255,39 @@ final class DownloadManager: NSObject {
         }
     }
 
+    private static func isPermanentURLError(_ code: URLError.Code) -> Bool {
+        switch code {
+        case .badURL, .unsupportedURL, .httpTooManyRedirects, .resourceUnavailable,
+             .redirectToNonExistentLocation, .userAuthenticationRequired,
+             .cannotDecodeRawData, .cannotDecodeContentData, .cannotParseResponse,
+             .appTransportSecurityRequiresSecureConnection, .fileDoesNotExist,
+             .fileIsDirectory, .noPermissionsToReadFile, .dataLengthExceedsMaximum,
+             .secureConnectionFailed, .serverCertificateHasBadDate,
+             .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+             .serverCertificateNotYetValid, .clientCertificateRejected,
+             .clientCertificateRequired:
+            return true
+        default:
+            return false
+        }
+    }
+
     fileprivate func completed(_ key: String, task: URLSessionTask, error: Error?, resumeData: Data?) {
         guard tasks[key] === task || tasks[key] == nil else { return }
         guard let error else {
             if active.contains(key) { clear(key); failed.insert(key) }
             return
         }
-        if (error as? URLError)?.code == .cancelled && resumeData == nil {
-            clear(key)
-            return
+        if let urlError = error as? URLError {
+            if urlError.code == .cancelled && resumeData == nil {
+                clear(key)
+                return
+            }
+            if Self.isPermanentURLError(urlError.code) {
+                clear(key)
+                failed.insert(key)
+                return
+            }
         }
         // Dropped connection: resume from where it stopped. The background session waits
         // for the network to come back before it actually retries.
@@ -283,6 +308,9 @@ final class DownloadManager: NSObject {
             failed.insert(key)
             return
         }
+        let shift = min(max(0, attempt - 1), 8)
+        let delay = min(300.0, Double(1 << shift) * 2.0)
+        next.earliestBeginDate = Date(timeIntervalSinceNow: delay)
         let saved = retries[key]
         let heldForWifi = wifiOnly.contains(key)
         next.taskDescription = task.taskDescription

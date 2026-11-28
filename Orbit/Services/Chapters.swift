@@ -18,17 +18,35 @@ enum Chapters {
     /// Chapters found, an empty list if the episode has none, or nil if nothing could be read
     /// (no signal, server error), so the caller can try again later instead of giving up.
     static func read(audio: URL, localFile: URL?, chaptersURL: URL?) async -> [Chapter]? {
-        if let chaptersURL, let (data, _) = try? await URLSession.shared.data(from: chaptersURL) {
-            let chapters = fromJSON(data)
-            if !chapters.isEmpty { return chapters }
+        var chaptersURLFailed = false
+        if let chaptersURL {
+            var request = URLRequest(url: chaptersURL, timeoutInterval: 20)
+            request.setValue("Orbit/1.0", forHTTPHeaderField: "User-Agent")
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                if (200..<300).contains(status) {
+                    let chapters = fromJSON(data)
+                    if !chapters.isEmpty { return chapters }
+                } else if status >= 500 || status == 429 {
+                    chaptersURLFailed = true
+                }
+            } catch {
+                chaptersURLFailed = true
+            }
         }
         if let localFile, FileManager.default.fileExists(atPath: localFile.path) {
-            // A downloaded file always answers: either its tag has chapters or it doesn't.
-            return readLocalID3(localFile).map(fromID3) ?? []
+            let localChapters = readLocalID3(localFile).map(fromID3) ?? []
+            if !localChapters.isEmpty { return localChapters }
+            return chaptersURLFailed ? nil : []
         }
         do {
-            guard let data = try await readRemoteID3(audio) else { return [] }   // no ID3 tag
-            return fromID3(data)
+            guard let data = try await readRemoteID3(audio) else {
+                return chaptersURLFailed ? nil : []
+            }
+            let id3Chapters = fromID3(data)
+            if !id3Chapters.isEmpty { return id3Chapters }
+            return chaptersURLFailed ? nil : []
         } catch {
             return nil
         }
@@ -48,7 +66,7 @@ enum Chapters {
         }
         guard let file = try? JSONDecoder().decode(File.self, from: data) else { return [] }
         return file.chapters
-            .filter { $0.toc != false }
+            .filter { $0.toc != false && $0.startTime.isFinite && $0.startTime >= 0 }
             .map { Chapter(start: $0.startTime, title: $0.title ?? "", url: $0.url.flatMap(URL.init(string:))) }
             .sorted { $0.start < $1.start }
     }
@@ -57,21 +75,40 @@ enum Chapters {
 
     /// Fetches only the ID3 tag at the start of the file, never the whole episode.
     static func readRemoteID3(_ url: URL, limit: Int = 6_000_000) async throws -> Data? {
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.setValue("bytes=0-\(limit)", forHTTPHeaderField: "Range")
-        request.setValue("Orbit/1.0", forHTTPHeaderField: "User-Agent")
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        if let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 { throw URLError(.badServerResponse) }
-        var data = Data()
-        data.reserveCapacity(65_536)
-        var needed = 10
-        for try await byte in bytes {
-            data.append(byte)
-            if data.count == 10 {
-                guard let size = tagSize(data) else { return nil }
-                needed = min(size, limit)
+        var probe = URLRequest(url: url, timeoutInterval: 20)
+        probe.setValue("bytes=0-9", forHTTPHeaderField: "Range")
+        probe.setValue("Orbit/1.0", forHTTPHeaderField: "User-Agent")
+        let (bytes, response) = try await URLSession.shared.bytes(for: probe)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        if status >= 400 { throw URLError(.badServerResponse) }
+
+        var iterator = bytes.makeAsyncIterator()
+        var header = Data()
+        header.reserveCapacity(10)
+        while header.count < 10, let byte = try await iterator.next() {
+            header.append(byte)
+        }
+        guard let size = tagSize(header) else { return nil }
+        let needed = min(size, limit)
+        if needed <= header.count { return header }
+
+        if status == 206 {
+            var request = URLRequest(url: url, timeoutInterval: 20)
+            request.setValue("bytes=0-\(needed - 1)", forHTTPHeaderField: "Range")
+            request.setValue("Orbit/1.0", forHTTPHeaderField: "User-Agent")
+            let (data, tagResponse) = try await URLSession.shared.data(for: request)
+            if let tagStatus = (tagResponse as? HTTPURLResponse)?.statusCode, tagStatus >= 400 {
+                throw URLError(.badServerResponse)
             }
-            if data.count >= needed { break }
+            return data.count > needed ? Data(data.prefix(needed)) : data
+        }
+
+        // Server ignored Range (200 OK): fall back to a capped read from the open stream.
+        var data = Data()
+        data.reserveCapacity(min(needed, 65_536))
+        data.append(header)
+        while data.count < needed, let byte = try await iterator.next() {
+            data.append(byte)
         }
         return data
     }

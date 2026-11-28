@@ -52,6 +52,11 @@ struct NowPlayingView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                if player.playbackError != nil {
+                    PlaybackErrorBanner()
+                        .padding(.top, 12)
+                }
+
                 ScrubberView()
                     .padding(.top, 20)
 

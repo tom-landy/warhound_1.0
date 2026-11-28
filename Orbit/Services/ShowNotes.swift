@@ -3,10 +3,47 @@ import Foundation
 // Show notes: kept as light markdown so links keep their text and stay tappable,
 // and timestamps become links that jump to that point in the episode.
 
+private enum ShowNotesCache {
+    final class Box {
+        let value: AttributedString
+        init(_ value: AttributedString) { self.value = value }
+    }
+
+    static let rendered: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.countLimit = 64
+        cache.totalCostLimit = 2 * 1024 * 1024
+        return cache
+    }()
+
+    static let timestampRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "(?<![\\d:])(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})(?![\\d:])"
+    )
+
+    private static let detectorLock = NSLock()
+    private static let linkDetector: NSDataDetector? = try? NSDataDetector(
+        types: NSTextCheckingResult.CheckingType.link.rawValue
+    )
+
+    static func linkMatches(in text: String, range: NSRange) -> [(URL, NSRange)] {
+        guard let detector = linkDetector else { return [] }
+        detectorLock.lock()
+        defer { detectorLock.unlock() }
+        return detector.matches(in: text, range: range).compactMap { match in
+            match.url.map { ($0, match.range) }
+        }
+    }
+}
+
 extension String {
     /// Markdown notes rendered for display: links tappable, bare web addresses linked, and
     /// timestamps (12:34 or 1:02:03) linked to `orbit-seek://<seconds>`.
     var notesAttributed: AttributedString {
+        let cacheKey = self as NSString
+        if let cached = ShowNotesCache.rendered.object(forKey: cacheKey) {
+            return cached.value
+        }
+
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         var result = (try? AttributedString(markdown: self, options: options)) ?? AttributedString(self)
         let plain = String(result.characters)
@@ -20,12 +57,10 @@ extension String {
             result[lower..<upper].link = url
         }
 
-        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-            for match in detector.matches(in: plain, range: range) {
-                if let url = match.url { addLink(url, at: match.range) }
-            }
+        for (url, matchRange) in ShowNotesCache.linkMatches(in: plain, range: range) {
+            addLink(url, at: matchRange)
         }
-        if let stamp = try? NSRegularExpression(pattern: "(?<![\\d:])(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})(?![\\d:])") {
+        if let stamp = ShowNotesCache.timestampRegex {
             let ns = plain as NSString
             for match in stamp.matches(in: plain, range: range) {
                 let hours = match.range(at: 1).location == NSNotFound ? 0 : Int(ns.substring(with: match.range(at: 1))) ?? 0
@@ -37,6 +72,7 @@ extension String {
                 }
             }
         }
+        ShowNotesCache.rendered.setObject(ShowNotesCache.Box(result), forKey: cacheKey, cost: utf8.count)
         return result
     }
 }

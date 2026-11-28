@@ -124,3 +124,32 @@ struct SleepMenuButton: View {
     }
 
 }
+
+struct PlaybackErrorBanner: View {
+    @Environment(AudioPlayer.self) private var player
+
+    var body: some View {
+        if let message = player.playbackError {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Retry") {
+                    player.retryPlayback()
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(AccentTheme.onColor)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+}
