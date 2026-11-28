@@ -8,6 +8,6 @@
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
 	<key>OrbitAppGroup</key>
-	<string>group.$(ORBIT_BUNDLE_ID)</string>
+	<string>group.com.warhound.orbit</string>
 </dict>
 </plist>
