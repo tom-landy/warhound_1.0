@@ -51,21 +51,39 @@ struct SpeedMenuButton: View {
         let podcast = player.episode?.podcast
         let hasShowOverride = podcast?.playbackSpeed != nil || podcast?.voiceBoost != nil || podcast?.smartSpeed != nil
         return Menu {
-            Picker("Speed", selection: $player.speed) {
+            Section("Speed") {
                 ForEach(AudioPlayer.speeds, id: \.self) { s in
-                    Text(NowPlayingView.speedLabel(s)).tag(s)
+                    Button {
+                        player.speed = s
+                    } label: {
+                        if player.speed == s {
+                            Label(NowPlayingView.speedLabel(s), systemImage: "checkmark")
+                        } else {
+                            Text(NowPlayingView.speedLabel(s))
+                        }
+                    }
                 }
             }
             Section(player.isUsingAudioEngine ? "Audio Engine" : "Audio Engine (Downloaded Only)") {
-                Picker("Voice Boost", selection: $player.voiceBoost) {
-                    ForEach(VoiceBoost.allCases) { option in
-                        Text(option.label).tag(option)
+                Menu {
+                    Picker("Voice Boost", selection: $player.voiceBoost) {
+                        ForEach(VoiceBoost.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
                     }
+                } label: {
+                    Label("Voice Boost", systemImage: "waveform")
+                    Text(player.voiceBoost.label)
                 }
-                Picker("Smart Speed", selection: $player.smartSpeed) {
-                    ForEach(SmartSpeed.allCases) { option in
-                        Text(option.label).tag(option)
+                Menu {
+                    Picker("Smart Speed", selection: $player.smartSpeed) {
+                        ForEach(SmartSpeed.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
                     }
+                } label: {
+                    Label("Smart Speed", systemImage: "hare")
+                    Text(player.smartSpeed.label)
                 }
             }
             if let podcast {
