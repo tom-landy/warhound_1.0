@@ -46,52 +46,49 @@ If Archive is greyed out: the device menu must be *Any iOS Device*, not a simula
 ## 4. Listing text
 
 **Subtitle** (30 characters max)
-> Podcasts that play offline
+> Fast, offline podcast player
 
 **Promotional text** (170 max, can change any time)
-> Your shows download on Wi-Fi and play anywhere, even with no signal. Import from Overcast or any podcast app in seconds.
+> Crisp audio, effortless offline downloads, and zero clutter. Switch in seconds — no account, no in-app ads (I can’t remove ads from inside your shows!).
 
 **Description**
-> Orbit is a podcast player built for patchy signal.
+> Your podcasts, ready whenever you are — on the train, on a flight, or miles from the nearest mast.
 >
-> DOWNLOADS THAT JUST WORK
-> • The latest episode of every show you follow downloads automatically on Wi-Fi
-> • Downloads carry on in the background and resume after the signal drops
-> • Played episodes clean themselves up
+> Orbit is a fast, distraction-free podcast player built for people who just want to press play. No accounts, no algorithmic clutter, and no in-app ads getting between you and your shows.
 >
-> BRING YOUR SHOWS
-> • Import from Overcast, Pocket Casts, Castro or any app that exports OPML
-> • Add private and members-only feeds by URL
-> • Search the podcast directory
-> • Smart playlists filtered by show, played status, downloads and duration
+> ALWAYS READY OFFLINE
+> • New episodes download automatically on Wi-Fi so they’re waiting when signal drops
+> • Interrupted downloads pick right back up in the background
+> • Played episodes tidy themselves away to keep your storage clean
 >
-> LISTEN YOUR WAY
-> • Voice Boost evens out quiet hosts and trims low-end rumble
-> • Smart Speed shortens silences without rushing speech
-> • Up Next queue with automatic play-next
-> • Sleep timer, from 15 minutes to end of episode
-> • Speed from 0.8× to 2×, Voice Boost, Smart Speed and intro skip set globally or per show
-> • Chapters (Podcasting 2.0, ID3 and AAC) and rich show notes with tappable timestamps
+> BETTER SOUND, LESS WAITING
+> • Voice Boost brings quiet hosts forward and softens harsh room noise so every show sounds clear — even on a busy commute
+> • Smart Speed trims dead air naturally, saving hours over time without making anyone sound rushed
+> • Fine-tune speed, Voice Boost, Smart Speed, and intro skip globally or per show
+> • Sleep timer, Up Next queue, chapters, and rich show notes with tappable timestamps
 >
-> EVERYWHERE YOU ARE
-> • Apple Watch companion app for browsing Latest and Downloaded episodes from your wrist
-> • CarPlay with Latest, Downloaded, Library, Up Next and Chapters
-> • Home Screen, Lock Screen and Control Centre widgets
-> • iPad layout with shows, chapters and notes side by side
-> • Siri and Shortcuts actions and automations
-> • Listening stats: time listened and time saved by speed and Smart Speed
+> BUILT FOR EVERY APPLE DEVICE
+> • Apple Watch: browse your latest and downloaded episodes right from your wrist
+> • CarPlay: jump straight into Latest, Downloaded, Up Next, and Chapters on the road
+> • iPad: a spacious layout with your shows, chapters, and episode notes side by side
+> • Widgets & Siri: control playback from your Home Screen, Lock Screen, Control Centre, or Shortcuts
+> • Listening Stats: see how much you’ve listened — and how much time you’ve saved
 >
-> YOURS
-> • Light and dark mode, ten colour themes and matching app icons
-> • Optional private iCloud Listening Sync between your Apple devices
-> • No account, no ads, no tracking.
+> MAKE IT YOURS
+> • Switch from Overcast, Pocket Casts, Castro, or Apple Podcasts in seconds
+> • Add private and subscriber-only feeds by link
+> • Build Smart Playlists that update automatically
+> • Light and dark mode, ten colour themes, and matching app icons
+> • Optional iCloud sync keeps your shows and progress in step across all your devices
+>
+> Private by design. No sign-up, no tracking, no subscriptions required.
 
 **Keywords** (100 characters max, comma separated, no spaces needed)
-> podcast,podcasts,player,offline,download,carplay,watch,chapters,sleep timer,voice boost,smart speed
+> podcasts,audio,download,carplay,watch,chapters,sleep timer,voice boost,smart speed,rss,opml,private
 
-**Support URL**: [a page or email link you control, e.g. a GitHub page or your website]
+**Support URL**: `https://github.com/tom-landy/warhound_1.0/issues`
 **Marketing URL** (optional): [leave blank]
-**Copyright**: `2026 Warhound`
+**Copyright**: `2026 Thomas Landy Cryar`
 
 **Category**: there's no Podcasts category. Podcast players mostly list under **News** or **Entertainment**; either is fine. Suggest primary **Entertainment**, secondary **News**.
 
