@@ -63,27 +63,31 @@ If Archive is greyed out: the device menu must be *Any iOS Device*, not a simula
 > • Import from Overcast, Pocket Casts, Castro or any app that exports OPML
 > • Add private and members-only feeds by URL
 > • Search the podcast directory
+> • Smart playlists filtered by show, played status, downloads and duration
 >
 > LISTEN YOUR WAY
+> • Voice Boost evens out quiet hosts and trims low-end rumble
+> • Smart Speed shortens silences without rushing speech
 > • Up Next queue with automatic play-next
 > • Sleep timer, from 15 minutes to end of episode
-> • Speed from 0.8× to 2×, set per show
-> • Skip intros per show
-> • Chapters, with a chapter list you can jump around
+> • Speed from 0.8× to 2×, Voice Boost, Smart Speed and intro skip set globally or per show
+> • Chapters (Podcasting 2.0, ID3 and AAC) and rich show notes with tappable timestamps
 >
 > EVERYWHERE YOU ARE
-> • Siri: "Play Cortex in Orbit", "Resume Orbit", "Set a sleep timer in Orbit"
-> • Shortcuts actions and automations
-> • Lock Screen and Control Centre controls, AirPlay
+> • Apple Watch companion app for browsing Latest and Downloaded episodes from your wrist
+> • CarPlay with Latest, Downloaded, Library, Up Next and Chapters
+> • Home Screen, Lock Screen and Control Centre widgets
 > • iPad layout with shows, chapters and notes side by side
-> • Listening stats: time listened and time saved by speed
+> • Siri and Shortcuts actions and automations
+> • Listening stats: time listened and time saved by speed and Smart Speed
 >
 > YOURS
 > • Light and dark mode, ten colour themes and matching app icons
-> • No account, no ads, no tracking. Everything stays on your device.
+> • Optional private iCloud Listening Sync between your Apple devices
+> • No account, no ads, no tracking.
 
 **Keywords** (100 characters max, comma separated, no spaces needed)
-> podcast,podcasts,player,offline,download,overcast,opml,chapters,sleep timer,up next,audio
+> podcast,podcasts,player,offline,download,carplay,watch,chapters,sleep timer,voice boost,smart speed
 
 **Support URL**: [a page or email link you control, e.g. a GitHub page or your website]
 **Marketing URL** (optional): [leave blank]
@@ -125,19 +129,19 @@ Answer the questionnaire honestly. Key point: Orbit can open **any** podcast fee
 
 ## 7. Screenshots
 
-Required because the app supports iPhone and iPad:
+Full-resolution App Store PNGs are generated automatically by Actions → **iOS build** (`screenshots: true`) and committed to `docs/appstore/`:
 
-| Device class | Size (portrait) | Simulator to use |
+| Device class | Size (portrait) | Files in `docs/appstore/` |
 |---|---|---|
-| iPhone 6.9" | 1320 × 2868 | iPhone 16 Pro Max (or newest Pro Max) |
-| iPad 13" | 2064 × 2752 | iPad Pro 13-inch |
+| iPhone 6.9" (Pro Max) | 1320 × 2868 | `iphone-1-latest.png` … `iphone-8-latest-light.png` |
+| iPad 13" (iPad Pro 13-inch) | 2064 × 2752 | `ipad-1-dark.png`, `ipad-2-light.png`, `ipad-3-violet.png` |
+| Apple Watch (Ultra) | 410 × 502 (or 422 × 514) | `watch-1-latest.png`, `watch-2-downloaded.png` |
 
-How:
+To take extra shots manually in Xcode:
 1. Xcode → scheme **Orbit**, device → the simulator above.
 2. Product → Scheme → Edit Scheme → Run → **Arguments** → add `-demo` (sample shows, so your private feeds aren't in the screenshots). For a specific screen add e.g. `-demoTab library`, `-demoPlayer YES`, `-demoTab settings`.
 3. ⌘R. In the simulator: **File → Save Screen** (⌘S). Saves full-resolution PNGs to the Desktop.
-4. Take 3–5 per device: Latest, the player, Library, Settings/themes, and on iPad the full layout.
-5. **Untick `-demo` afterwards** so device builds use your real library.
+4. **Untick `-demo` afterwards** so device builds use your real library.
 
 ---
 
@@ -151,7 +155,9 @@ How:
 >
 > NSAllowsArbitraryLoads is enabled because podcast feeds, artwork and audio files are published by thousands of independent hosts, and many still serve them over plain HTTP. Orbit only loads the feeds and files the user chooses.
 >
-> Orbit is a CarPlay audio app (entitlement granted). In CarPlay it shows Latest, Downloaded and Library tabs, and plays through the standard Now Playing screen.
+> Orbit is a CarPlay audio app (entitlement granted). In CarPlay it shows Latest, Downloaded and Library tabs, Up Next and Chapters, and plays through the standard Now Playing screen.
+>
+> Orbit includes Home Screen, Lock Screen and Control Centre widgets (shared via App Group), an Apple Watch companion app using WatchConnectivity, and optional private CloudKit Listening Sync (off by default in Settings).
 
 Contact details: your name, phone, email. Sign-in required: **No**.
 
@@ -159,8 +165,9 @@ Contact details: your name, phone, email. Sign-in required: **No**.
 
 ## 9. Before pressing Submit for Review
 
-- [ ] TestFlight build installed and used on a real device
-- [ ] Screenshots uploaded (iPhone 6.9" and iPad 13")
+- [ ] TestFlight build installed and used on a real device (iPhone, iPad, Watch, Widgets)
+- [ ] CloudKit `ListeningState` schema deployed to Production
+- [ ] Screenshots uploaded from `docs/appstore/` (iPhone 6.9", iPad 13" and Apple Watch)
 - [ ] Description, keywords, support URL, privacy policy URL filled in
 - [ ] App Privacy → Data Not Collected, published
 - [ ] Age rating done

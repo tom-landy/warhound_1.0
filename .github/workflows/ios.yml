@@ -176,8 +176,9 @@ jobs:
             xcrun simctl shutdown "$IPAD" || true
             sips --resampleWidth 900 ipad-*.png >/dev/null
           fi
-          # App Store screenshots, full resolution: iPhone 6.9" and iPad 13"
+          # App Store screenshots, full resolution: iPhone 6.9", iPad 13", and Apple Watch
           mkdir -p ../appstore
+          rm -f ../appstore/*.png
           pick() { xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
@@ -202,8 +203,10 @@ jobs:
             store_shoot "$MAX" iphone-2-player -demoTab latest -demoPlayer YES -appearance dark
             store_shoot "$MAX" iphone-3-library -demoTab library -appearance dark
             store_shoot "$MAX" iphone-4-chapters -demoTab latest -demoPlayer YES -demoChapters YES -appearance dark
-            store_shoot "$MAX" iphone-5-themes -demoTab settings -appearance light -accentTheme teal
-            store_shoot "$MAX" iphone-6-latest-light -demoTab latest -appearance light
+            store_shoot "$MAX" iphone-5-widgets -demoTab latest -demoWidgets YES -appearance dark
+            store_shoot "$MAX" iphone-6-stats -demoTab library -demoStats YES -appearance dark
+            store_shoot "$MAX" iphone-7-themes -demoTab settings -appearance light -accentTheme teal
+            store_shoot "$MAX" iphone-8-latest-light -demoTab latest -appearance light
             xcrun simctl shutdown "$MAX" || true
           fi
           PRO13=$(pick "iPad Pro 13")
@@ -214,22 +217,29 @@ jobs:
             store_shoot "$PRO13" ipad-3-violet -appearance dark -accentTheme violet
             xcrun simctl shutdown "$PRO13" || true
           fi
-          # Watch: sample data, list page and now playing page
+          # Watch: prefer Apple Watch Ultra (accepted by App Store Connect for all watch sizes),
+          # falling back to Series 10 46mm / largest available watch simulator.
           WATCH=$(xcrun simctl list devices available -j | python3 -c '
           import json,sys
           d=json.load(sys.stdin)["devices"]
           w=[x for r in d if "watchOS" in r for x in d[r] if "Apple Watch" in x["name"]]
-          print(w[-1]["udid"] if w else "")')
+          ultra=[x for x in w if "Ultra" in x["name"]]
+          large=[x for x in w if "46mm" in x["name"] or "45mm" in x["name"]]
+          pick=(ultra or large or w)
+          print(pick[-1]["udid"] if pick else "")')
           if [ -n "$WATCH" ]; then
             xcrun simctl bootstatus "$WATCH" -b
             xcrun simctl install "$WATCH" "../../build/Debug-watchsimulator/Orbit Watch.app"
             xcrun simctl launch "$WATCH" com.warhound.orbit.watchkitapp -demo -demoPage 1
             sleep 8
-            xcrun simctl io "$WATCH" screenshot watch-1-latest.png
+            xcrun simctl io "$WATCH" screenshot ../appstore/watch-1-latest.png
+            cp ../appstore/watch-1-latest.png watch-1-latest.png
             xcrun simctl terminate "$WATCH" com.warhound.orbit.watchkitapp || true
             xcrun simctl launch "$WATCH" com.warhound.orbit.watchkitapp -demo -demoPage 2
             sleep 6
-            xcrun simctl io "$WATCH" screenshot watch-2-downloaded.png
+            xcrun simctl io "$WATCH" screenshot ../appstore/watch-2-downloaded.png
+            cp ../appstore/watch-2-downloaded.png watch-2-downloaded.png
+            xcrun simctl shutdown "$WATCH" || true
           fi
       - name: Commit screenshots
         if: github.event_name == 'workflow_dispatch' && inputs.screenshots
