@@ -89,7 +89,14 @@ enum FeedService {
     static func trimAutomaticDownloads(for podcast: Podcast) -> [Episode] {
         let perShow = max(1, UserDefaults.standard.integer(forKey: DownloadManager.keepPerShowKey))
         let episodes = podcast.sortedEpisodes
-        let latest = Array(episodes.lazy.filter { !$0.isPlayed }.prefix(perShow))
+        // A newly followed show starts with just its newest episode. Episodes published after
+        // following then build up to the per-show setting, so following or importing a show
+        // never pulls down its back catalogue.
+        let newest = episodes.first?.key
+        let since = podcast.subscribedAt ?? .distantPast
+        let latest = Array(episodes.lazy
+            .filter { !$0.isPlayed && ($0.key == newest || $0.pubDate >= since) }
+            .prefix(perShow))
         let keep = Set(latest.map(\.key))
         // Queued and partly played episodes keep their downloads too: they're the ones
         // most likely to be played next, often without signal.

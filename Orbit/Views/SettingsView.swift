@@ -9,7 +9,7 @@ struct SettingsView: View {
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     @AppStorage(DownloadManager.wifiOnlyKey) private var wifiOnly = true
     @AppStorage(DownloadManager.removePlayedKey) private var removePlayed = true
-    @AppStorage(DownloadManager.keepPerShowKey) private var keepPerShow = 1
+    @AppStorage(DownloadManager.keepPerShowKey) private var keepPerShow = 3
     @AppStorage(VoiceBoost.storageKey) private var voiceBoost: VoiceBoost = .off
     @AppStorage(SmartSpeed.storageKey) private var smartSpeed: SmartSpeed = .off
     @Environment(\.modelContext) private var context
@@ -86,7 +86,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("Wi-Fi Only applies to automatic downloads. Episodes you download yourself use any connection. Turn off automatic downloads for a show in its ⋯ menu.")
+                    Text("New shows start with just their latest episode; later episodes build up to this number. Wi-Fi Only applies to automatic downloads. Episodes you download yourself use any connection. Turn off automatic downloads for a show in its ⋯ menu.")
                 }
 
                 Section {

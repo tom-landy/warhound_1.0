@@ -16,7 +16,7 @@ struct OrbitApp: App {
         UserDefaults.standard.register(defaults: [
             DownloadManager.wifiOnlyKey: true,
             DownloadManager.removePlayedKey: true,
-            DownloadManager.keepPerShowKey: 1,
+            DownloadManager.keepPerShowKey: 3,
         ])
         let demo = DemoData.isActive
         let config = ModelConfiguration(isStoredInMemoryOnly: demo, cloudKitDatabase: .none)
