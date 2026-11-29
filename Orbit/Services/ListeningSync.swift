@@ -2,6 +2,7 @@ import CloudKit
 import CryptoKit
 import Foundation
 import Observation
+import OSLog
 import SwiftData
 
 /// The local SwiftData library stays authoritative for UI and offline playback.
@@ -49,6 +50,9 @@ final class ListeningSync {
     }
 
     private(set) var status = Status.idle
+    /// Why the last sync failed, shown under the status in Settings so problems can be diagnosed.
+    private(set) var lastError: String?
+    private let log = Logger(subsystem: "com.warhound.orbit", category: "ListeningSync")
     @ObservationIgnored private var journal: Journal?
     @ObservationIgnored private var scheduled: Task<Void, Never>?
     @ObservationIgnored private var scheduledAt: Date?
@@ -210,6 +214,7 @@ final class ListeningSync {
             try await push(to: database)
             try persistState()
             status = .synced
+            lastError = nil
             return .synced
         } catch let error as CKError where [.zoneNotFound, .changeTokenExpired].contains(error.code) {
             zoneReady = false
@@ -218,14 +223,29 @@ final class ListeningSync {
             applied.removeAll()
             stateDirty = true
             try? persistState()
+            record(error)
             status = .retrying
             retryCount += 1
             return .retry(after: retryCount == 1 ? 0 : backoffDelay(for: error))
         } catch {
+            record(error)
             status = .retrying
             retryCount += 1
             return .retry(after: backoffDelay(for: error))
         }
+    }
+
+    private func record(_ error: Error) {
+        var text = error.localizedDescription
+        if let ck = error as? CKError {
+            text = "CKError \(ck.code.rawValue): " + text
+            // Batch failures carry the real reason per item.
+            if let first = ck.partialErrorsByItemID?.values.first {
+                text += " (" + first.localizedDescription + ")"
+            }
+        }
+        lastError = text
+        log.error("Sync failed: \(text, privacy: .public)")
     }
 
     private func backoffDelay(for error: Error) -> TimeInterval {

@@ -110,6 +110,12 @@ struct SettingsView: View {
                     Toggle("Sync with iCloud", isOn: $syncEnabled)
                     if syncEnabled {
                         LabeledContent("Status", value: syncStatus)
+                        if listeningSync.status == .retrying, let error = listeningSync.lastError {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                         Button("Sync Now") { Task { await listeningSync.sync() } }
                             .disabled(listeningSync.status == .syncing)
                     }
