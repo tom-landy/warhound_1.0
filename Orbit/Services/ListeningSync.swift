@@ -312,13 +312,13 @@ final class ListeningSync {
     /// Asks CloudKit to send a silent push when another device changes something, so Orbit
     /// syncs in the background instead of polling. No permission prompt: nothing is shown.
     private func subscribeIfNeeded(_ database: CKDatabase) async throws {
-        var journal = try loadJournal()
-        guard journal.subscribed != true else { return }
+        guard try loadJournal().subscribed != true else { return }
         let subscription = CKDatabaseSubscription(subscriptionID: subscriptionID)
         let info = CKSubscription.NotificationInfo()
         info.shouldSendContentAvailable = true
         subscription.notificationInfo = info
         _ = try await database.modifySubscriptions(saving: [subscription], deleting: [])
+        var journal = try loadJournal()
         journal.subscribed = true
         try save(journal)
     }
@@ -368,11 +368,16 @@ final class ListeningSync {
         repeat {
             let page = try await database.recordZoneChanges(inZoneWith: zoneID, since: token)
             guard enabled else { return }
+            var fetchFailure: Error?
             for result in page.modificationResultsByID.values {
                 let record: CKRecord
                 do {
                     record = try result.get().record
+                } catch let error as CKError where error.code == .unknownItem {
+                    // Record was deleted between enumeration and fetch; safe to skip.
+                    continue
                 } catch {
+                    fetchFailure = fetchFailure ?? error
                     continue
                 }
                 guard record.recordType == recordType, let data = record.encryptedValues[payload] as? Data else { continue }
@@ -389,6 +394,10 @@ final class ListeningSync {
                 let before = remote.count
                 remote = remote.filter { !deleted.contains($0.value.record.recordID) }
                 if remote.count != before { stateDirty = true }
+            }
+            if let fetchFailure {
+                // Retry this page on the next sync rather than advancing past a failed record fetch.
+                throw fetchFailure
             }
             if token != page.changeToken {
                 token = page.changeToken

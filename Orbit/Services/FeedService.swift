@@ -218,6 +218,9 @@ enum FeedService {
         for entry in prepared.items {
             let item = entry.item
             guard let episode = existing[item.guid] else { continue }
+            if let audio = item.audioURL, episode.audioURL != audio {
+                episode.audioURL = audio
+            }
             if episode.chaptersURL == nil, let url = item.chaptersURL {
                 episode.chaptersURL = url
                 episode.chaptersChecked = false

@@ -42,11 +42,37 @@ final class WatchSync: NSObject {
         state.nowPlayingKey = player.episode?.key
         state.nowPlayingTitle = player.episode?.title
         state.isPlaying = player.isPlaying
-        var recent = FetchDescriptor<Episode>(sortBy: [SortDescriptor(\.pubDate, order: .reverse)])
-        recent.fetchLimit = 300
-        let episodes = (try? context?.fetch(recent)) ?? []
-        state.latest = episodes.filter { $0.podcast?.isSubscribed == true && !$0.isPlayed }.prefix(25).map(Self.summary)
-        state.downloaded = episodes.filter(\.isDownloaded).prefix(25).map(Self.summary)
+        guard let context else { return state }
+
+        var latestEpisodes: [Episode] = []
+        let pageSize = 100
+        var offset = 0
+        while latestEpisodes.count < 25 {
+            var descriptor = FetchDescriptor<Episode>(
+                predicate: #Predicate { !$0.isPlayed },
+                sortBy: [SortDescriptor(\.pubDate, order: .reverse)]
+            )
+            descriptor.fetchLimit = pageSize
+            descriptor.fetchOffset = offset
+            let batch = (try? context.fetch(descriptor)) ?? []
+            if batch.isEmpty { break }
+            for episode in batch where episode.podcast?.isSubscribed == true {
+                latestEpisodes.append(episode)
+                if latestEpisodes.count == 25 { break }
+            }
+            if batch.count < pageSize { break }
+            offset += batch.count
+        }
+        state.latest = latestEpisodes.map(Self.summary)
+
+        var downloadedDescriptor = FetchDescriptor<Episode>(
+            predicate: #Predicate { $0.localFileName != nil },
+            sortBy: [SortDescriptor(\.pubDate, order: .reverse)]
+        )
+        downloadedDescriptor.fetchLimit = 25
+        let downloaded = (try? context.fetch(downloadedDescriptor)) ?? []
+        state.downloaded = downloaded.map(Self.summary)
+
         return state
     }
 
