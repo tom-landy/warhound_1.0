@@ -44,9 +44,11 @@ enum SmartSpeed: String, CaseIterable, Identifiable, Codable, Sendable {
     var keepSeconds: Double? {
         switch self {
         case .off: nil
-        case .light: 0.5
-        case .medium: 0.3
-        case .strong: 0.15
+        // Tuned on real episodes (Cortex, ATP, No Such Thing As A Fish): typical pauses are
+        // 0.4-0.5 s, so these leave a natural gap while removing the dead air.
+        case .light: 0.3
+        case .medium: 0.18
+        case .strong: 0.1
         }
     }
 }

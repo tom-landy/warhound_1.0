@@ -8,7 +8,7 @@ import Foundation
 /// how much listening time is really left.
 struct SilenceMap: Codable, Sendable {
     /// Bump when the analysis changes, so old maps are rebuilt.
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var version: Int
     var duration: Double
@@ -26,7 +26,7 @@ struct SilenceMap: Codable, Sendable {
         var i = 0
         while i + 1 < pauses.count {
             let start = pauses[i], end = pauses[i + 1]
-            if end - start > keep + 0.05 {
+            if end - start > keep + 0.03 {
                 result.append((start + keep / 2, end - keep / 2))
             }
             i += 2
@@ -104,7 +104,7 @@ actor SilenceAnalysis {
     }
 
     /// Reads the whole file in 20 ms windows, works out the level that counts as quiet for this
-    /// recording, and records every quiet stretch of at least 0.35 s.
+    /// recording, and records every quiet stretch of at least 0.25 s.
     nonisolated static func analyse(_ url: URL) throws -> SilenceMap {
         let file = try AVAudioFile(forReading: url)
         let format = file.processingFormat
@@ -146,10 +146,10 @@ actor SilenceAnalysis {
         let sorted = levels.sorted()
         let floor = sorted[sorted.count / 10]
         let typical = sorted[sorted.count / 2]
-        let threshold = min(-30, max(-58, floor + max(8, (typical - floor) * 0.35)))
+        let threshold = min(-30, max(-58, floor + max(8, (typical - floor) * 0.45)))
 
-        let minimumPause = 0.35
-        let edge = 0.06              // left untouched at each end of a pause
+        let minimumPause = 0.25
+        let edge = 0.05              // left untouched at each end of a pause
         let blipWindows = 2          // a click or breath under 40 ms doesn't end a pause
         var pauses: [Double] = []
         var start: Int?
