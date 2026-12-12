@@ -214,6 +214,8 @@ private struct NowPlayingCard: View {
                 .buttonStyle(.plain)
                 if large {
                     HStack {
+                        SmartSpeedButton()
+                        Spacer()
                         SpeedMenuButton()
                         Spacer()
                         SleepMenuButton()

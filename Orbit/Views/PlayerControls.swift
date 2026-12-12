@@ -25,10 +25,15 @@ struct ScrubberView: View {
                 }
             })
             .accessibilityLabel("Position")
-            .accessibilityValue("\(displayedTime.spoken.isEmpty ? "0 min" : displayedTime.spoken) of \(player.duration.spoken)")
-            HStack {
+            .accessibilityValue(positionDescription)
+            HStack(alignment: .firstTextBaseline) {
                 Text(displayedTime.clock)
                 Spacer()
+                // Listening time left after speed and Smart Speed, in brackets before the plain time.
+                if let left = player.listeningTimeLeft, !player.isScrubbing {
+                    Text("(-" + left.clock + ")")
+                        .foregroundStyle(.tint)
+                }
                 Text("-" + max(0, player.duration - displayedTime).clock)
             }
             .font(.caption.monospacedDigit())
@@ -39,11 +44,57 @@ struct ScrubberView: View {
 
 }
 
+extension ScrubberView {
+    fileprivate var positionDescription: String {
+        var text = "\(displayedTime.spoken.isEmpty ? "0 min" : displayedTime.spoken) of \(player.duration.spoken)"
+        if let left = player.listeningTimeLeft { text += ", about \(left.spoken) of listening left" }
+        return text
+    }
+}
+
+/// Smart Speed on its own button: off, or how short pauses get.
+struct SmartSpeedButton: View {
+    @Environment(AudioPlayer.self) private var player
+
+    var body: some View {
+        @Bindable var player = player
+        let on = player.smartSpeed != .off
+        Menu {
+            Picker("Smart Speed", selection: $player.smartSpeed) {
+                ForEach(SmartSpeed.allCases) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            Section {
+                Text(footnote)
+            }
+        } label: {
+            Image(systemName: on ? "hare.fill" : "hare")
+                .font(.title3)
+                .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .symbolEffect(.pulse, isActive: on && player.isAnalysingSilence)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("Smart Speed")
+        .accessibilityValue(player.smartSpeed.label)
+    }
+
+    private var footnote: String {
+        if !player.isUsingAudioEngine { return "Shortens pauses in downloaded episodes. Download this episode to use it." }
+        if player.isAnalysingSilence { return "Finding the pauses in this episode…" }
+        if let map = player.silenceMap, let keep = player.smartSpeed.keepSeconds {
+            let saved = map.removed(after: 0, keeping: keep)
+            return "Saves \(saved.spoken.isEmpty ? "under a minute" : saved.spoken) over this episode."
+        }
+        return "Shortens pauses without speeding up speech."
+    }
+}
+
 struct SpeedMenuButton: View {
     @Environment(AudioPlayer.self) private var player
 
     private var hasAudioEffects: Bool {
-        player.voiceBoost != .off || player.smartSpeed != .off
+        player.voiceBoost != .off
     }
 
     var body: some View {
@@ -74,16 +125,6 @@ struct SpeedMenuButton: View {
                 } label: {
                     Label("Voice Boost", systemImage: "waveform")
                     Text(player.voiceBoost.label)
-                }
-                Menu {
-                    Picker("Smart Speed", selection: $player.smartSpeed) {
-                        ForEach(SmartSpeed.allCases) { option in
-                            Text(option.label).tag(option)
-                        }
-                    }
-                } label: {
-                    Label("Smart Speed", systemImage: "hare")
-                    Text(player.smartSpeed.label)
                 }
             }
             if let podcast {

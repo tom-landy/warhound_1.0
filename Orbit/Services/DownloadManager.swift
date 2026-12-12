@@ -78,6 +78,15 @@ final class DownloadManager: NSObject {
                 if progressByKey[key] == nil { progressByKey[key] = DownloadProgress() }
             }
         }
+        // Scan existing downloads for pauses in the background, after launch has settled.
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            guard !DemoData.isActive else { return }
+            let pending = downloadedEpisodes().compactMap { episode in
+                episode.localFileURL.map { (key: episode.key, url: $0) }
+            }
+            await SilenceAnalysis.shared.prepare(pending)
+        }
     }
 
     // MARK: - Queries
@@ -136,6 +145,7 @@ final class DownloadManager: NSObject {
         episode.localFileName = nil
         episode.downloadedAt = nil
         episode.fileSize = 0
+        SilenceMapStore.remove(episode.key)
         try? episode.modelContext?.save()
     }
 
@@ -249,6 +259,11 @@ final class DownloadManager: NSObject {
         episode.fileSize = size
         try? context?.save()
         AudioPlayer.shared.reloadChaptersIfNeeded(for: episode)
+        // Find its pauses now, so Smart Speed and the time-left estimate are ready when it plays.
+        if let url = episode.localFileURL {
+            let key = episode.key
+            Task { _ = await SilenceAnalysis.shared.map(for: key, file: url) }
+        }
         if fileName.hasPrefix(Self.automaticPrefix),
            let podcast = episode.podcast, podcast.isSubscribed, podcast.autoDownload {
             FeedService.trimAutomaticDownloads(for: podcast)

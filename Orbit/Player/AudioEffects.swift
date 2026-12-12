@@ -19,7 +19,7 @@ enum VoiceBoost: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
-/// Dynamic silence shortening that speeds through pauses without rushing speech.
+/// Shortens pauses in downloaded episodes without touching speech.
 enum SmartSpeed: String, CaseIterable, Identifiable, Codable, Sendable {
     case off = "off"
     case light = "light"
@@ -39,27 +39,14 @@ enum SmartSpeed: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    struct Parameters: Sendable {
-        /// Maximum multiplier applied on top of the chosen playback speed during pauses.
-        let maxBoost: Float
-        /// Consecutive ~40 ms quiet chunks required before accelerating (avoids clipping consonants).
-        let enterSilenceChunks: Int
-        /// dB above the adaptive noise floor treated as quiet.
-        let marginDB: Float
-        /// Minimum absolute silence threshold in dBFS.
-        let minThresholdDB: Float
-    }
-
-    var parameters: Parameters {
+    /// How much of each pause is left after Smart Speed shortens it. Pauses are found by
+    /// analysing the whole download in advance (SilenceMap), then skipped during playback.
+    var keepSeconds: Double? {
         switch self {
-        case .off:
-            Parameters(maxBoost: 1.0, enterSilenceChunks: 0, marginDB: 0, minThresholdDB: -100)
-        case .light:
-            Parameters(maxBoost: 1.35, enterSilenceChunks: 4, marginDB: 9.0, minThresholdDB: -46.0)
-        case .medium:
-            Parameters(maxBoost: 1.65, enterSilenceChunks: 3, marginDB: 11.0, minThresholdDB: -42.0)
-        case .strong:
-            Parameters(maxBoost: 2.0, enterSilenceChunks: 2, marginDB: 13.0, minThresholdDB: -38.0)
+        case .off: nil
+        case .light: 0.5
+        case .medium: 0.3
+        case .strong: 0.15
         }
     }
 }

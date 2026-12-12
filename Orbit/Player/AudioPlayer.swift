@@ -20,6 +20,10 @@ final class AudioPlayer {
     private(set) var playbackError: String?
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
+    /// Pauses in the playing download, once analysed. Nil while streaming or still analysing.
+    private(set) var silenceMap: SilenceMap?
+    /// True while the playing download is being scanned for pauses.
+    private(set) var isAnalysingSilence = false
     /// Current speed. If the show has its own speed, changing this updates that show;
     /// otherwise it changes the default for all shows.
     var speed: Float = 1.0 {
@@ -53,6 +57,7 @@ final class AudioPlayer {
     var smartSpeed: SmartSpeed = .off {
         didSet {
             orbitEngine.setSmartSpeed(smartSpeed)
+            if smartSpeed != .off, silenceMap == nil, isUsingAudioEngine, let episode { loadSilenceMap(for: episode) }
             guard oldValue != smartSpeed else { return }
             if let podcast = episode?.podcast, podcast.smartSpeed != nil {
                 podcast.smartSpeed = smartSpeed
@@ -247,7 +252,10 @@ final class AudioPlayer {
         if !episode.chaptersChecked { loadChapters(for: episode) }
 
         let local = episode.localFileURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        silenceMap = nil
+        isAnalysingSilence = false
         if let local, let engineDuration = try? orbitEngine.load(url: local, at: episode.playbackPosition) {
+            loadSilenceMap(for: episode)
             player.pause()
             clearItemObservers()
             player.replaceCurrentItem(with: nil)
@@ -305,6 +313,40 @@ final class AudioPlayer {
         }
         updateNowPlaying()
         announce()
+    }
+
+    /// Finds the pauses in the playing download (instantly if it was analysed before) and hands
+    /// them to the engine so Smart Speed can cut them.
+    private func loadSilenceMap(for episode: Episode) {
+        guard let url = episode.localFileURL else { return }
+        let key = episode.key
+        if let saved = SilenceMapStore.load(key) {
+            silenceMap = saved
+            orbitEngine.setSilenceMap(saved)
+            return
+        }
+        // Only scan on demand when Smart Speed is on; downloads are also scanned in the background.
+        guard smartSpeed != .off, !isAnalysingSilence else { return }
+        isAnalysingSilence = true
+        Task {
+            let map = await SilenceAnalysis.shared.map(for: key, file: url)
+            guard self.episode?.key == key, self.isUsingAudioEngine else { return }
+            self.isAnalysingSilence = false
+            self.silenceMap = map
+            self.orbitEngine.setSilenceMap(map)
+        }
+    }
+
+    /// Real listening time left at the current speed, after Smart Speed's cuts. Nil when it
+    /// would be the same as the plain time remaining.
+    var listeningTimeLeft: TimeInterval? {
+        let remaining = max(0, duration - currentTime)
+        var left = remaining
+        if isUsingAudioEngine, let keep = smartSpeed.keepSeconds, let silenceMap {
+            left -= silenceMap.removed(after: currentTime, keeping: keep)
+        }
+        left /= Double(max(speed, 0.1))
+        return abs(left - remaining) >= 1 ? max(0, left) : nil
     }
 
     /// Tells CarPlay and the watch that what's playing changed.

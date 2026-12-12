@@ -147,6 +147,8 @@ struct NowPlayingView: View {
 
     private var accessories: some View {
         HStack {
+            SmartSpeedButton()
+            Spacer()
             SpeedMenuButton()
             Spacer()
             SleepMenuButton()

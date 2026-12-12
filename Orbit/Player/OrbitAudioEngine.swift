@@ -4,8 +4,8 @@ import AVFoundation
 import Foundation
 
 /// Local-file audio engine powered by AVAudioEngine, providing pitch-preserved playback speed,
-/// Voice Boost (speech EQ + dynamics leveling/limiting), and Smart Speed (adaptive silence
-/// shortening with lookahead).
+/// Voice Boost (speech EQ + dynamics leveling/limiting), and Smart Speed (pauses found in advance
+/// by SilenceMap are cut short as the audio is scheduled, so speech is never sped up or clipped).
 final class OrbitAudioEngine: @unchecked Sendable {
     /// Delivered on the main actor while playing: (currentTime, wallElapsed, audioDelta, smartSpeedSaved).
     var onTimeUpdate: (@MainActor @Sendable (TimeInterval, Double, Double, Double) -> Void)?
@@ -13,65 +13,17 @@ final class OrbitAudioEngine: @unchecked Sendable {
     var onPlayingChanged: (@MainActor @Sendable (Bool) -> Void)?
     var onFailure: (@MainActor @Sendable (Error) -> Void)?
 
-    private struct ScheduledChunk {
-        let startFrame: AVAudioFramePosition
-        let endFrame: AVAudioFramePosition
-        let isSilent: Bool
+    /// A stretch of the file handed to the player node. Smart Speed skips pauses, so the node's
+    /// sample count and the file position drift apart; segments map one back to the other.
+    private struct Segment {
+        let sampleStart: AVAudioFramePosition
+        let fileStart: AVAudioFramePosition
+        let length: AVAudioFramePosition
     }
 
-    /// Adaptive noise-floor detector that classifies ~40 ms PCM chunks as silence vs speech.
-    private struct SilenceAnalyzer {
-        private var noiseFloorDB: Float = -48.0
-        private var consecutiveSilent = 0
-
-        mutating func resetAll() {
-            noiseFloorDB = -48.0
-            consecutiveSilent = 0
-        }
-
-        mutating func resetForSeek() {
-            consecutiveSilent = 0
-        }
-
-        mutating func classify(_ buffer: AVAudioPCMBuffer, mode: SmartSpeed) -> Bool {
-            guard mode != .off else {
-                consecutiveSilent = 0
-                return false
-            }
-            let db = Self.rmsDecibels(of: buffer)
-            if db < noiseFloorDB {
-                noiseFloorDB += (db - noiseFloorDB) * 0.20
-            } else if db < noiseFloorDB + 12.0 {
-                noiseFloorDB += (db - noiseFloorDB) * 0.008
-            }
-            noiseFloorDB = min(-28.0, max(-62.0, noiseFloorDB))
-
-            let params = mode.parameters
-            let threshold = max(params.minThresholdDB, noiseFloorDB + params.marginDB)
-            if db < threshold {
-                consecutiveSilent += 1
-                return consecutiveSilent >= params.enterSilenceChunks
-            } else {
-                consecutiveSilent = 0
-                return false
-            }
-        }
-
-        private static func rmsDecibels(of buffer: AVAudioPCMBuffer) -> Float {
-            let frames = Int(buffer.frameLength)
-            guard frames > 0, let channels = buffer.floatChannelData else { return -96.0 }
-            let channelCount = Int(buffer.format.channelCount)
-            guard channelCount > 0 else { return -96.0 }
-            var totalMeanSquare: Float = 0
-            for ch in 0..<channelCount {
-                var ms: Float = 0
-                vDSP_measqv(channels[ch], 1, &ms, vDSP_Length(frames))
-                totalMeanSquare += ms
-            }
-            let avgMS = totalMeanSquare / Float(channelCount)
-            guard avgMS > 1e-10 else { return -96.0 }
-            return 10.0 * log10f(avgMS)
-        }
+    private struct Cut {
+        let start: AVAudioFramePosition
+        let end: AVAudioFramePosition
     }
 
     private let queue = DispatchQueue(label: "com.warhound.orbit.audio-engine", qos: .userInitiated)
@@ -103,11 +55,15 @@ final class OrbitAudioEngine: @unchecked Sendable {
     private var baseSpeed: Float = 1.0
     private var smartSpeed: SmartSpeed = .off
     private var voiceBoost: VoiceBoost = .off
-    private var smartMultiplier: Float = 1.0
     private var outputVolume: Float = 1.0
 
-    private var analyzer = SilenceAnalyzer()
-    private var scheduledChunks: [ScheduledChunk] = []
+    private var silenceMap: SilenceMap?
+    private var cuts: [Cut] = []
+    private var segments: [Segment] = []
+    private var scheduledSamples: AVAudioFramePosition = 0
+    private var fadeInNext = false
+    private var lastTickFrame: AVAudioFramePosition = 0
+    private static let fadeSeconds = 0.006
 
     private var tickTimer: DispatchSourceTimer?
     private var lastTickUptime: TimeInterval?
@@ -165,10 +121,6 @@ final class OrbitAudioEngine: @unchecked Sendable {
         queue.sync { currentTimeLocked() }
     }
 
-    var currentSmartSpeedMultiplier: Float {
-        queue.sync { smartMultiplier }
-    }
-
     var volume: Float {
         get { queue.sync { outputVolume } }
         set {
@@ -196,10 +148,16 @@ final class OrbitAudioEngine: @unchecked Sendable {
     func setSmartSpeed(_ mode: SmartSpeed) {
         queue.sync {
             smartSpeed = mode
-            if mode == .off {
-                smartMultiplier = 1.0
-                applyEffectiveRateLocked()
-            }
+            rebuildCutsLocked()
+        }
+    }
+
+    /// The pauses in the loaded file. Can arrive after playback starts; audio already queued
+    /// (under half a second) plays as it was.
+    func setSilenceMap(_ map: SilenceMap?) {
+        queue.sync {
+            silenceMap = map
+            rebuildCutsLocked()
         }
     }
 
@@ -224,8 +182,8 @@ final class OrbitAudioEngine: @unchecked Sendable {
             loadedDuration = Double(opened.length) / format.sampleRate
             chunkFrames = max(512, AVAudioFrameCount((format.sampleRate * Self.chunkDurationSeconds).rounded()))
 
-            analyzer.resetAll()
-            smartMultiplier = 1.0
+            silenceMap = nil
+            rebuildCutsLocked()
             applyVoiceBoostLocked()
             applyEffectiveRateLocked()
             engine.mainMixerNode.outputVolume = outputVolume
@@ -379,10 +337,50 @@ final class OrbitAudioEngine: @unchecked Sendable {
     }
 
     private func applyEffectiveRateLocked() {
-        let effective = min(3.0, max(0.5, baseSpeed * smartMultiplier))
+        let effective = min(3.0, max(0.5, baseSpeed))
         if abs(timePitch.rate - effective) > 0.005 {
             timePitch.rate = effective
         }
+    }
+
+    private func rebuildCutsLocked() {
+        guard let keep = smartSpeed.keepSeconds, let silenceMap, fileSampleRate > 0 else {
+            cuts = []
+            return
+        }
+        cuts = silenceMap.cuts(keeping: keep).compactMap { cut in
+            let start = AVAudioFramePosition(cut.start * fileSampleRate)
+            let end = min(fileLength, AVAudioFramePosition(cut.end * fileSampleRate))
+            return end > start ? Cut(start: start, end: end) : nil
+        }
+    }
+
+    /// The cut containing `frame`, if any.
+    private func cutLocked(containing frame: AVAudioFramePosition) -> Cut? {
+        guard let index = firstCutIndexLocked(endingAfter: frame) else { return nil }
+        let cut = cuts[index]
+        return cut.start <= frame ? cut : nil
+    }
+
+    /// Index of the first cut that ends after `frame` (binary search; cuts are sorted).
+    private func firstCutIndexLocked(endingAfter frame: AVAudioFramePosition) -> Int? {
+        var low = 0, high = cuts.count
+        while low < high {
+            let mid = (low + high) / 2
+            if cuts[mid].end <= frame { low = mid + 1 } else { high = mid }
+        }
+        return low < cuts.count ? low : nil
+    }
+
+    /// Frames skipped by cuts that start after `from` and at or before `to`.
+    private func skippedFramesLocked(from: AVAudioFramePosition, to: AVAudioFramePosition) -> AVAudioFramePosition {
+        guard to > from, var index = firstCutIndexLocked(endingAfter: from) else { return 0 }
+        var total: AVAudioFramePosition = 0
+        while index < cuts.count, cuts[index].start <= to {
+            if cuts[index].start > from { total += cuts[index].end - cuts[index].start }
+            index += 1
+        }
+        return total
     }
 
     // MARK: - Buffer Streaming & Seeking (queue-isolated)
@@ -394,9 +392,10 @@ final class OrbitAudioEngine: @unchecked Sendable {
         hasStartedSinceSeek = false
         scheduledBufferCount = 0
         reachedEOF = false
-        scheduledChunks.removeAll()
+        segments.removeAll()
+        scheduledSamples = 0
+        fadeInNext = false
         isPlayingState = false
-        smartMultiplier = 1.0
         lastTickUptime = nil
         pendingWall = 0
         pendingAudio = 0
@@ -421,13 +420,13 @@ final class OrbitAudioEngine: @unchecked Sendable {
         hasStartedSinceSeek = false
         scheduledBufferCount = 0
         reachedEOF = false
-        scheduledChunks.removeAll()
-        analyzer.resetForSeek()
-        smartMultiplier = 1.0
-        applyEffectiveRateLocked()
+        segments.removeAll()
+        scheduledSamples = 0
+        fadeInNext = false
 
         baseFrame = targetFrame
         lastKnownFrame = targetFrame
+        lastTickFrame = targetFrame
         file.framePosition = targetFrame
         lastReportedAudioTime = Double(targetFrame) / fileSampleRate
         pendingWall = 0
@@ -473,6 +472,11 @@ final class OrbitAudioEngine: @unchecked Sendable {
         let format = file.processingFormat
 
         while scheduledBufferCount < Self.targetQueueDepth && !reachedEOF {
+            // Smart Speed: jump over the middle of a pause, fading the next sound in.
+            if let cut = cutLocked(containing: file.framePosition) {
+                file.framePosition = min(cut.end, fileLength)
+                fadeInNext = true
+            }
             let startFrame = file.framePosition
             let remaining = fileLength - startFrame
             guard remaining > 0 else {
@@ -483,14 +487,20 @@ final class OrbitAudioEngine: @unchecked Sendable {
                 return
             }
 
-            let framesToRead = AVAudioFrameCount(min(AVAudioFramePosition(chunkFrames), remaining))
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: framesToRead) else {
+            var framesToRead = AVAudioFramePosition(min(AVAudioFramePosition(chunkFrames), remaining))
+            var fadeOut = false
+            if let index = firstCutIndexLocked(endingAfter: startFrame), cuts[index].start > startFrame,
+               cuts[index].start < startFrame + framesToRead {
+                framesToRead = cuts[index].start - startFrame   // stop at the cut and fade out
+                fadeOut = true
+            }
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(framesToRead)) else {
                 reachedEOF = true
                 return
             }
 
             do {
-                try file.read(into: buffer, frameCount: framesToRead)
+                try file.read(into: buffer, frameCount: AVAudioFrameCount(framesToRead))
             } catch {
                 reachedEOF = true
                 if scheduledBufferCount == 0 {
@@ -507,12 +517,18 @@ final class OrbitAudioEngine: @unchecked Sendable {
                 return
             }
 
-            let endFrame = startFrame + AVAudioFramePosition(buffer.frameLength)
+            if fadeInNext || fadeOut {
+                applyFades(to: buffer, fadeIn: fadeInNext, fadeOut: fadeOut)
+                fadeInNext = false
+            }
+
+            let length = AVAudioFramePosition(buffer.frameLength)
+            let endFrame = startFrame + length
             let isLastChunk = endFrame >= fileLength
             if isLastChunk { reachedEOF = true }
 
-            let isSilent = analyzer.classify(buffer, mode: smartSpeed)
-            scheduledChunks.append(ScheduledChunk(startFrame: startFrame, endFrame: endFrame, isSilent: isSilent))
+            segments.append(Segment(sampleStart: scheduledSamples, fileStart: startFrame, length: length))
+            scheduledSamples += length
             scheduledBufferCount += 1
 
             // Use .dataConsumed for normal chunks so the lookahead queue stays full without gaps,
@@ -532,13 +548,26 @@ final class OrbitAudioEngine: @unchecked Sendable {
         }
     }
 
+    /// Short linear fades either side of a cut, so skipping a pause never clicks.
+    private func applyFades(to buffer: AVAudioPCMBuffer, fadeIn: Bool, fadeOut: Bool) {
+        guard let data = buffer.floatChannelData else { return }
+        let count = Int(buffer.frameLength)
+        let fade = min(count / 2, max(1, Int(fileSampleRate * Self.fadeSeconds)))
+        for channel in 0..<Int(buffer.format.channelCount) {
+            let samples = data[channel]
+            for i in 0..<fade {
+                let gain = Float(i) / Float(fade)
+                if fadeIn { samples[i] *= gain }
+                if fadeOut { samples[count - 1 - i] *= gain }
+            }
+        }
+    }
+
     private func handleReachedEndLocked(generation expected: UInt64) {
         guard generation == expected else { return }
         flushPendingTimeLocked()
         stopTimerLocked()
         isPlayingState = false
-        smartMultiplier = 1.0
-        applyEffectiveRateLocked()
         notifyPlayingChangedLocked(false)
         let callback = onDidPlayToEnd
         Task { @MainActor in callback?() }
@@ -572,19 +601,21 @@ final class OrbitAudioEngine: @unchecked Sendable {
 
         if let last = lastTickUptime {
             let wallDelta = min(0.25, max(0, now - last))
-            let audioDelta = max(0, audioTime - lastReportedAudioTime)
+            // Pauses Smart Speed skipped since the last tick count as content heard and time saved.
+            let skipped = Double(skippedFramesLocked(from: lastTickFrame, to: frame)) / fileSampleRate
+            let audioDelta = max(0, audioTime - lastReportedAudioTime - skipped)
             let boundedAudio = min(audioDelta, wallDelta * 3.5)
             pendingWall += wallDelta
-            pendingAudio += boundedAudio
-            if smartSpeed != .off && smartMultiplier > 1.01 && baseSpeed > 0 {
-                let smartSaved = max(0, boundedAudio / Double(baseSpeed) - wallDelta)
-                pendingSmartSaved += smartSaved
+            pendingAudio += boundedAudio + skipped
+            if skipped > 0 && baseSpeed > 0 {
+                pendingSmartSaved += skipped / Double(baseSpeed)
             }
         }
         lastTickUptime = now
         lastReportedAudioTime = audioTime
+        lastTickFrame = frame
 
-        updateSmartSpeedRateLocked(at: frame)
+        trimSegmentsLocked()
 
         ticksSincePublish += 1
         if ticksSincePublish >= 6 { // ~240 ms UI/player cadence
@@ -592,41 +623,14 @@ final class OrbitAudioEngine: @unchecked Sendable {
         }
     }
 
-    private func updateSmartSpeedRateLocked(at currentFrame: AVAudioFramePosition) {
-        // Drop chunks well behind the playhead.
-        let keepFrom = currentFrame - AVAudioFramePosition(chunkFrames * 2)
-        if let firstKept = scheduledChunks.firstIndex(where: { $0.endFrame >= keepFrom }), firstKept > 0 {
-            scheduledChunks.removeFirst(firstKept)
+    /// Forgets segments the player has finished with (keeps the one playing and those queued).
+    private func trimSegmentsLocked() {
+        guard segments.count > 1, let renderTime = playerNode.lastRenderTime, renderTime.isSampleTimeValid,
+              let playerTime = playerNode.playerTime(forNodeTime: renderTime) else { return }
+        let sample = playerTime.sampleTime
+        if let firstLive = segments.firstIndex(where: { $0.sampleStart + $0.length > sample }), firstLive > 0 {
+            segments.removeFirst(firstLive)
         }
-
-        guard smartSpeed != .off else {
-            if smartMultiplier != 1.0 {
-                smartMultiplier = 1.0
-                applyEffectiveRateLocked()
-            }
-            return
-        }
-
-        let lookaheadFrame = currentFrame + AVAudioFramePosition(chunkFrames)
-        let currentSilent = isFrameSilentLocked(currentFrame)
-        let upcomingSilent = isFrameSilentLocked(lookaheadFrame)
-
-        let target: Float = (currentSilent && upcomingSilent) ? smartSpeed.parameters.maxBoost : 1.0
-        if target > smartMultiplier {
-            // Smooth ramp into silence over ~160 ms.
-            smartMultiplier += (target - smartMultiplier) * 0.25
-        } else if target < smartMultiplier {
-            // Return immediately to 1.0× just before the next syllable starts.
-            smartMultiplier = target
-        }
-        applyEffectiveRateLocked()
-    }
-
-    private func isFrameSilentLocked(_ frame: AVAudioFramePosition) -> Bool {
-        for chunk in scheduledChunks where frame >= chunk.startFrame && frame < chunk.endFrame {
-            return chunk.isSilent
-        }
-        return false
     }
 
     private func flushPendingTimeLocked() {
@@ -651,7 +655,14 @@ final class OrbitAudioEngine: @unchecked Sendable {
            let renderTime = playerNode.lastRenderTime,
            renderTime.isSampleTimeValid,
            let playerTime = playerNode.playerTime(forNodeTime: renderTime) {
-            let frame = max(0, min(baseFrame + max(0, playerTime.sampleTime), fileLength))
+            let sample = max(0, playerTime.sampleTime)
+            var frame = baseFrame + sample
+            // Map the node's sample count back to the file through what was scheduled,
+            // since Smart Speed skips pauses between segments.
+            if let segment = segments.last(where: { $0.sampleStart <= sample }) {
+                frame = segment.fileStart + min(sample - segment.sampleStart, segment.length)
+            }
+            frame = max(0, min(frame, fileLength))
             lastKnownFrame = frame
             return frame
         }

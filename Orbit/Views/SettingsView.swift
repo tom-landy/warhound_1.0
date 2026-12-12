@@ -103,7 +103,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Audio Engine")
                 } footer: {
-                    Text("Voice Boost evens out quiet voices and trims rumble. Smart Speed shortens silences without rushing speech. Applies to downloaded episodes; override per show in its ⋯ menu.")
+                    Text("Voice Boost evens out quiet voices and trims rumble. Smart Speed finds the pauses in each download and shortens them, leaving speech untouched. Applies to downloaded episodes; override per show in its ⋯ menu.")
                 }
 
                 Section {
