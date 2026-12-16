@@ -41,15 +41,7 @@ struct MiniPlayerView: View {
             .padding(.vertical, 6)
             // Solid, not see-through: list text scrolling under a translucent card made it
             // hard to read. A raised colour, hairline edge and shadow lift it off the list.
-            .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(colorScheme == .dark ? .secondarySystemBackground : .systemBackground))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
-                    }
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.6 : 0.18), radius: 14, y: 4)
-            }
+            .background { cardBackground }
             .overlay(alignment: .bottom) {
                 GeometryReader { geo in
                     Capsule()
@@ -71,6 +63,18 @@ struct MiniPlayerView: View {
             .accessibilityAction(named: "Forward 30 Seconds") { player.skip(by: AudioPlayer.skipForward) }
             .accessibilityAction(named: "Back 15 Seconds") { player.skip(by: -AudioPlayer.skipBack) }
         }
+    }
+
+    private var cardBackground: some View {
+        let dark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let fill: Color = dark ? Color(uiColor: .secondarySystemBackground) : Color(uiColor: .systemBackground)
+        let edge: Color = Color.primary.opacity(dark ? 0.12 : 0.08)
+        let shadow: Color = Color.black.opacity(dark ? 0.6 : 0.18)
+        return shape
+            .fill(fill)
+            .overlay(shape.strokeBorder(edge, lineWidth: 0.5))
+            .shadow(color: shadow, radius: 14, y: 4)
     }
 
     private var progress: Double {
