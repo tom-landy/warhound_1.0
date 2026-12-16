@@ -37,6 +37,8 @@ struct EpisodeRow: View {
                 }
                 .padding(.top, 1)
             }
+            RowPlayButton(episode: episode)
+                .frame(maxHeight: .infinity, alignment: .center)
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
@@ -162,6 +164,31 @@ struct EpisodeRow: View {
 }
 
 /// The pill under each episode: play/pause plus time left.
+/// The round play button on every episode row: one tap plays that episode (or pauses it).
+struct RowPlayButton: View {
+    let episode: Episode
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let playing = player.isCurrent(episode) && player.isPlaying
+        Button {
+            player.play(episode)
+        } label: {
+            Image(systemName: playing ? "pause.fill" : "play.fill")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(AccentTheme.onColor)
+                .offset(x: playing ? 0 : 1.5)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .background(theme.color, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(playing ? "Pause \(episode.title)" : "Play \(episode.title)")
+    }
+}
+
+/// Time left and progress for the episode. Also plays it when tapped.
 struct PlayCapsule: View {
     let episode: Episode
     @Environment(AudioPlayer.self) private var player
@@ -174,9 +201,6 @@ struct PlayCapsule: View {
             player.play(episode)
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.caption.weight(.bold))
-                    .contentTransition(.symbolEffect(.replace))
                 if progress > 0 {
                     ProgressView(value: progress)
                         .frame(width: 36)

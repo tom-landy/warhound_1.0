@@ -3,6 +3,7 @@ import SwiftUI
 struct MiniPlayerView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if let episode = player.episode {
@@ -62,9 +63,9 @@ struct MiniPlayerView: View {
         GeometryReader { geo in
             Capsule()
                 .fill(.tint)
-                .frame(width: geo.size.width * progress, height: 2)
+                .frame(width: geo.size.width * progress, height: 3)
         }
-        .frame(height: 2)
+        .frame(height: 3)
         .padding(.horizontal, 14)
         .padding(.bottom, 1)
     }
@@ -84,16 +85,20 @@ struct MiniPlayerView: View {
             .accessibilityAction(named: "Back 15 Seconds") { player.skip(by: -AudioPlayer.skipBack) }
     }
 
+    /// Solid card washed with the theme colour and outlined in it, so it never reads as
+    /// another row of the list behind it.
     private var cardBackground: some View {
         let dark = colorScheme == .dark
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let fill: Color = dark ? Color(uiColor: .secondarySystemBackground) : Color(uiColor: .systemBackground)
-        let edge: Color = Color.primary.opacity(dark ? 0.12 : 0.08)
-        let shadow: Color = Color.black.opacity(dark ? 0.6 : 0.18)
+        let base: Color = dark ? Color(uiColor: .secondarySystemBackground) : Color(uiColor: .systemBackground)
+        let wash: Color = theme.color.opacity(dark ? 0.28 : 0.16)
+        let edge: Color = theme.color.opacity(dark ? 0.75 : 0.55)
+        let shadow: Color = Color.black.opacity(dark ? 0.6 : 0.22)
         return shape
-            .fill(fill)
-            .overlay(shape.strokeBorder(edge, lineWidth: 0.5))
-            .shadow(color: shadow, radius: 14, y: 4)
+            .fill(base)
+            .overlay(shape.fill(wash))
+            .overlay(shape.strokeBorder(edge, lineWidth: 1.5))
+            .shadow(color: shadow, radius: 16, y: 6)
     }
 
     private var progress: Double {
