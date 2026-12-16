@@ -158,8 +158,21 @@ final class DownloadManager: NSObject {
         }
     }
 
+    /// Deleting a download yourself also marks the episode played, so the automatic
+    /// "keep latest" downloads don't fetch it straight back. The episode playing now is
+    /// left unplayed; it carries on streaming.
+    func delete(_ episode: Episode) {
+        remove(episode)
+        guard !AudioPlayer.shared.isCurrent(episode), !episode.isPlayed else { return }
+        episode.isPlayed = true
+        episode.playbackPosition = 0
+        episode.queueOrder = nil
+        try? episode.modelContext?.save()
+        ListeningSync.shared.recordPlayback([episode])
+    }
+
     func removeAll() {
-        for episode in downloadedEpisodes() { remove(episode) }
+        for episode in downloadedEpisodes() { delete(episode) }
     }
 
     /// Called when an episode finishes or is marked played.

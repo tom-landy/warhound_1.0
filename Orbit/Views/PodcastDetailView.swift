@@ -51,7 +51,7 @@ struct PodcastDetailView: View {
                     }
                     if podcast.episodes.contains(where: \.isDownloaded) {
                         Button(role: .destructive) {
-                            for e in podcast.episodes where e.isDownloaded { downloads.remove(e) }
+                            for e in podcast.episodes where e.isDownloaded { downloads.delete(e) }
                         } label: { Label("Remove Downloads", systemImage: "trash") }
                     }
                     Divider()

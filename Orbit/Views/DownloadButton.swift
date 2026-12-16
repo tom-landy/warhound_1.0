@@ -22,7 +22,7 @@ struct DownloadButton: View {
         .buttonStyle(.plain)
         .contextMenu {
             if state == .downloaded {
-                Button(role: .destructive) { downloads.remove(episode) } label: {
+                Button(role: .destructive) { downloads.delete(episode) } label: {
                     Label("Remove Download", systemImage: "trash")
                 }
             }

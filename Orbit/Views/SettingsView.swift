@@ -81,7 +81,7 @@ struct SettingsView: View {
                         .confirmationDialog("Delete all downloads?", isPresented: $confirmDeleteDownloads, titleVisibility: .visible) {
                             Button("Delete \(storageUsed)", role: .destructive) { downloads.removeAll() }
                         } message: {
-                            Text("Episodes stay in your library and can be downloaded again.")
+                            Text("Episodes stay in your library and are marked as played, so they don\u{2019}t download again.")
                         }
                 } header: {
                     Text("Downloads")

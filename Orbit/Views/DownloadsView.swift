@@ -30,7 +30,7 @@ struct DownloadsView: View {
                 ForEach(downloaded) { EpisodeRow(episode: $0, showsPodcast: true) }
                     .onDelete { offsets in
                         withAnimation(.snappy(duration: 0.25)) {
-                            for i in offsets { downloads.remove(downloaded[i]) }
+                            for i in offsets { downloads.delete(downloaded[i]) }
                         }
                     }
             } header: {

@@ -53,7 +53,7 @@ struct EpisodeRow: View {
         }
         .accessibilityAction(named: "Play Next") { player.playNext(episode) }
         .accessibilityAction(named: episode.isDownloaded ? "Remove Download" : "Download") {
-            if episode.isDownloaded { downloads.remove(episode) } else { downloads.download(episode) }
+            if episode.isDownloaded { downloads.delete(episode) } else { downloads.download(episode) }
         }
         .accessibilityAction(named: episode.isPlayed ? "Mark as Unplayed" : "Mark as Played") {
             togglePlayed()
@@ -86,7 +86,7 @@ struct EpisodeRow: View {
                       systemImage: episode.isPlayed ? "circle" : "checkmark.circle")
             }
             if episode.isDownloaded {
-                Button(role: .destructive) { downloads.remove(episode) } label: {
+                Button(role: .destructive) { downloads.delete(episode) } label: {
                     Label("Remove Download", systemImage: "trash")
                 }
             } else if downloads.state(episode) == .none || downloads.state(episode) == .failed {
@@ -114,7 +114,7 @@ struct EpisodeRow: View {
             if episode.isDownloaded {
                 // Not .destructive: that role holds the row at the edge waiting for it to be
                 // deleted, and here the episode stays in the list.
-                Button { withAnimation(.snappy(duration: 0.25)) { downloads.remove(episode) } } label: {
+                Button { withAnimation(.snappy(duration: 0.25)) { downloads.delete(episode) } } label: {
                     Label("Remove", systemImage: "trash")
                 }
                 .tint(.red)
