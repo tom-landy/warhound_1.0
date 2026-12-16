@@ -217,8 +217,7 @@ extension String {
     var plainText: String {
         var s = replacingOccurrences(of: "<br\\s*/?>|</p>", with: "\n", options: .regularExpression)
         s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        let entities = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&nbsp;": " ", "&#8217;": "’", "&#8220;": "“", "&#8221;": "”"]
-        for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
+        s = s.decodingHTMLEntities
         return s.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

@@ -25,7 +25,7 @@ struct EpisodeRow: View {
                     .foregroundStyle(episode.isPlayed ? .secondary : .primary)
                     .lineLimit(2)
                 if !episode.summary.isEmpty {
-                    Text(episode.summary)
+                    Text(episode.summary.contains("&") ? episode.summary.decodingHTMLEntities : episode.summary)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)

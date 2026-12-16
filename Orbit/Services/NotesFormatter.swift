@@ -18,6 +18,11 @@ extension String {
     }
 }
 
+extension String {
+    /// Turns HTML character codes (&rsquo;, &#8217;, &#x2019; …) into the characters they stand for.
+    var decodingHTMLEntities: String { NotesWriter.decodeEntities(self) }
+}
+
 private struct NotesWriter {
     var out = ""
     private var link: (url: String, text: String)?

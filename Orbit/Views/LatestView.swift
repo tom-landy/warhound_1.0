@@ -9,6 +9,8 @@ struct LatestView: View {
     }
 
     @Binding var tab: AppTab
+    @Environment(AudioPlayer.self) private var player
+    @Environment(DownloadManager.self) private var downloads
     @SceneStorage("latestFilter") private var filter: Filter = .new
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Podcast> { $0.isSubscribed }) private var subscribedShows: [Podcast]
@@ -76,8 +78,31 @@ struct LatestView: View {
                     // longer label got a wider segment and the pill looked lopsided.
                     .frame(width: 250)
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { player.playInOrder(playAllEpisodes) } label: {
+                        Image(systemName: "play.fill")
+                    }
+                    .disabled(playAllEpisodes.isEmpty)
+                    .accessibilityLabel(filter == .downloaded ? "Play Downloaded" : "Play Unplayed")
+                    .accessibilityHint("Plays from the top of the list and adds the rest to Up Next")
+                }
             }
         }
+    }
+
+    /// What Play starts: this list from the top, unplayed only, the rest going into Up Next.
+    /// Capped so one tap doesn't flood Up Next.
+    private var playAllEpisodes: [Episode] {
+        let list: [Episode]
+        switch filter {
+        case .new:
+            list = inProgress + latest
+        case .downloaded:
+            list = downloads.downloadedEpisodes()
+                .filter { !$0.isPlayed }
+                .sorted { ($0.downloadedAt ?? .distantPast) > ($1.downloadedAt ?? .distantPast) }
+        }
+        return Array(list.prefix(30))
     }
 }
 
