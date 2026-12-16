@@ -6,35 +6,13 @@ struct MiniPlayerView: View {
 
     var body: some View {
         if let episode = player.episode {
-            HStack(spacing: 12) {
-                ArtworkView(url: episode.displayArtwork, seed: episode.podcast?.title ?? "", cornerRadius: 8)
-                    .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(episode.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Text(episode.podcast?.title ?? "")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Button {
-                    player.togglePlayPause()
-                } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.title3)
-                        .frame(width: 40, height: 40)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                Button {
-                    player.skip(by: AudioPlayer.skipForward)
-                } label: {
-                    Image(systemName: "goforward.30")
-                        .font(.title3)
-                        .frame(width: 40, height: 40)
-                }
-            }
+            card(for: episode)
+        }
+    }
+
+    // Built in small steps: one long modifier chain made the compiler time out.
+    private func card(for episode: Episode) -> some View {
+        let tapped = row(for: episode)
             .buttonStyle(.plain)
             .padding(.leading, 8)
             .padding(.trailing, 4)
@@ -42,27 +20,68 @@ struct MiniPlayerView: View {
             // Solid, not see-through: list text scrolling under a translucent card made it
             // hard to read. A raised colour, hairline edge and shadow lift it off the list.
             .background { cardBackground }
-            .overlay(alignment: .bottom) {
-                GeometryReader { geo in
-                    Capsule()
-                        .fill(.tint)
-                        .frame(width: geo.size.width * progress, height: 2)
-                }
-                .frame(height: 2)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 1)
-            }
+            .overlay(alignment: .bottom) { progressLine }
             .contentShape(Rectangle())
             .onTapGesture { player.showsFullPlayer = true }
+        return accessible(tapped, episode: episode)
+    }
+
+    private func row(for episode: Episode) -> some View {
+        HStack(spacing: 12) {
+            ArtworkView(url: episode.displayArtwork, seed: episode.podcast?.title ?? "", cornerRadius: 8)
+                .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(episode.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text(episode.podcast?.title ?? "")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button {
+                player.togglePlayPause()
+            } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.title3)
+                    .frame(width: 40, height: 40)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            Button {
+                player.skip(by: AudioPlayer.skipForward)
+            } label: {
+                Image(systemName: "goforward.30")
+                    .font(.title3)
+                    .frame(width: 40, height: 40)
+            }
+        }
+    }
+
+    private var progressLine: some View {
+        GeometryReader { geo in
+            Capsule()
+                .fill(.tint)
+                .frame(width: geo.size.width * progress, height: 2)
+        }
+        .frame(height: 2)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 1)
+    }
+
+    private func accessible<Content: View>(_ content: Content, episode: Episode) -> some View {
+        let state = player.isPlaying ? "Playing" : "Paused"
+        let label = "\(state): \(episode.title), \(episode.podcast?.title ?? "")"
+        let toggleName = player.isPlaying ? "Pause" : "Play"
+        return content
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(player.isPlaying ? "Playing" : "Paused"): \(episode.title), \(episode.podcast?.title ?? "")")
+            .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Opens the player")
             .accessibilityAction { player.showsFullPlayer = true }
-            .accessibilityAction(named: player.isPlaying ? "Pause" : "Play") { player.togglePlayPause() }
+            .accessibilityAction(named: toggleName) { player.togglePlayPause() }
             .accessibilityAction(named: "Forward 30 Seconds") { player.skip(by: AudioPlayer.skipForward) }
             .accessibilityAction(named: "Back 15 Seconds") { player.skip(by: -AudioPlayer.skipBack) }
-        }
     }
 
     private var cardBackground: some View {
