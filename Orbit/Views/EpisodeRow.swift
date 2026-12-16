@@ -28,10 +28,10 @@ struct EpisodeRow: View {
                     Text(episode.summary.contains("&") ? episode.summary.decodingHTMLEntities : episode.summary)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
                 HStack {
-                    PlayCapsule(episode: episode)
+                    EpisodeInfoLine(episode: episode)
                     Spacer()
                     DownloadButton(episode: episode)
                 }
@@ -165,31 +165,8 @@ struct EpisodeRow: View {
 
 /// The pill under each episode: play/pause plus time left.
 /// The round play button on every episode row: one tap plays that episode (or pauses it).
+/// Neutral grey, so a list isn't a column of orange; only the episode playing is filled.
 struct RowPlayButton: View {
-    let episode: Episode
-    @Environment(AudioPlayer.self) private var player
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let playing = player.isCurrent(episode) && player.isPlaying
-        Button {
-            player.play(episode)
-        } label: {
-            Image(systemName: playing ? "pause.fill" : "play.fill")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(AccentTheme.onColor)
-                .offset(x: playing ? 0 : 1.5)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 44, height: 44)
-                .background(theme.color, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(playing ? "Pause \(episode.title)" : "Play \(episode.title)")
-    }
-}
-
-/// Time left and progress for the episode. Also plays it when tapped.
-struct PlayCapsule: View {
     let episode: Episode
     @Environment(AudioPlayer.self) private var player
     @Environment(\.theme) private var theme
@@ -200,26 +177,46 @@ struct PlayCapsule: View {
         Button {
             player.play(episode)
         } label: {
-            HStack(spacing: 6) {
-                if progress > 0 {
-                    ProgressView(value: progress)
-                        .frame(width: 36)
-                        .tint(.primary)
-                }
-                Text(label)
-                    .font(.caption.weight(.semibold).monospacedDigit())
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .foregroundStyle(current ? AccentTheme.onColor : theme.color)
-            .background(current ? theme.color : theme.color.opacity(0.15), in: Capsule())
+            Image(systemName: playing ? "pause.fill" : "play.fill")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(current ? AnyShapeStyle(AccentTheme.onColor) : AnyShapeStyle(.primary))
+                .offset(x: playing ? 0 : 1)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 36, height: 36)
+                .background(current ? AnyShapeStyle(theme.color) : AnyShapeStyle(Color.primary.opacity(0.08)), in: Circle())
+                .frame(width: 44, height: 44) // full-size tap area around the smaller circle
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(playing ? "Pause \(episode.title)" : "Play \(episode.title)")
     }
+}
+
+/// Plain time left (with a thin progress bar once started). Not a button: the play button is.
+struct EpisodeInfoLine: View {
+    let episode: Episode
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if progress > 0 {
+                Capsule()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(width: 32, height: 3)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(theme.color).frame(width: 32 * progress, height: 3)
+                    }
+            }
+            Text(label)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
 
     private var progress: Double {
-        player.isCurrent(episode) && player.duration > 0 ? player.currentTime / player.duration : episode.isInProgress ? episode.progress : 0
+        player.isCurrent(episode) && player.duration > 0 ? min(1, player.currentTime / player.duration) : episode.isInProgress ? episode.progress : 0
     }
 
     private var label: String {
@@ -227,6 +224,6 @@ struct PlayCapsule: View {
         let duration = player.isCurrent(episode) && player.duration > 0 ? player.duration : episode.duration
         let position = player.isCurrent(episode) ? player.currentTime : episode.playbackPosition
         if position > 5, duration > 0 { return (duration - position).spoken + " left" }
-        return duration > 0 ? duration.spoken : "Play"
+        return duration > 0 ? duration.spoken : ""
     }
 }

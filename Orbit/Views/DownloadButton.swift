@@ -43,7 +43,7 @@ struct DownloadButton: View {
         case .downloaded:
             Image(systemName: "arrow.down.circle.fill")
                 .font(.title3)
-                .foregroundStyle(theme.color)
+                .foregroundStyle(.secondary)
         case .downloading:
             ProgressRing(progress: downloads.progress(for: episode.key), color: theme.color)
         }
