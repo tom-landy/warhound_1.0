@@ -39,10 +39,16 @@ struct MiniPlayerView: View {
             .padding(.leading, 8)
             .padding(.trailing, 4)
             .padding(.vertical, 6)
+            // Solid, not see-through: list text scrolling under a translucent card made it
+            // hard to read. A raised colour, hairline edge and shadow lift it off the list.
             .background {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.regularMaterial)
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 12, y: 4)
+                    .fill(Color(colorScheme == .dark ? .secondarySystemBackground : .systemBackground))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08), lineWidth: 0.5)
+                    }
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.6 : 0.18), radius: 14, y: 4)
             }
             .overlay(alignment: .bottom) {
                 GeometryReader { geo in
