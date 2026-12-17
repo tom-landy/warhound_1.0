@@ -197,10 +197,13 @@ final class OrbitAudioEngine: @unchecked Sendable {
     func play() throws {
         try queue.sync {
             guard file != nil else { return }
-            // If iOS stopped the audio engine while paused (e.g. backgrounding or interruption),
-            // re-anchor the buffer queue at the exact last known frame before resuming.
-            if !engine.isRunning && hasStartedSinceSeek {
+            // Resuming after a pause: always rebuild the queue at the exact paused frame and
+            // restart the node (and the engine if needed). While paused, iOS can stop the engine,
+            // switch the output (AirPods, car) or drop queued audio, and resuming the old node
+            // then reports "playing" while nothing is heard.
+            if hasStartedSinceSeek {
                 try seekAndStartLocked(to: lastKnownFrame)
+                guard engine.isRunning else { throw URLError(.cannotLoadFromNetwork) }
                 notifyPlayingChangedLocked(true)
                 return
             }
@@ -219,6 +222,18 @@ final class OrbitAudioEngine: @unchecked Sendable {
             lastTickUptime = ProcessInfo.processInfo.systemUptime
             lastReportedAudioTime = currentTimeLocked()
             startTimerLocked()
+            notifyPlayingChangedLocked(true)
+        }
+    }
+
+    /// Restarts output at the current position, for when playback is meant to be running
+    /// but the position isn't moving (a stalled engine after a route change).
+    func restart() throws {
+        try queue.sync {
+            guard file != nil else { return }
+            let frame = currentFrameLocked()
+            if engine.isRunning { engine.stop() }
+            try seekAndStartLocked(to: frame)
             notifyPlayingChangedLocked(true)
         }
     }

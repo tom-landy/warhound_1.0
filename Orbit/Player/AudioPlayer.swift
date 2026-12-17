@@ -358,7 +358,9 @@ final class AudioPlayer {
 
     func togglePlayPause() {
         guard episode != nil else { return }
-        if isPlaying { pause() } else { resume() }
+        // Go by what the audio is actually doing, not the button's last state, so a tap
+        // (AirPods, car, Lock Screen) resumes if playback has stalled silently.
+        if isPlaying && isActivelyPlaying { pause() } else { resume() }
     }
 
     func resume() {
@@ -374,12 +376,56 @@ final class AudioPlayer {
         if isUsingAudioEngine {
             do {
                 try orbitEngine.play()
+                watchForStall()
             } catch {
                 handlePlaybackFailure(error)
             }
         } else {
             player.playImmediately(atRate: speed)
         }
+    }
+
+    /// Checks that a downloaded episode really is moving after a resume or seek. If the position
+    /// is stuck while the app shows "playing", restart output once; if that fails too, switch
+    /// this episode to the standard player so it plays rather than sitting silent.
+    private func watchForStall(attempt: Int = 0) {
+        guard isUsingAudioEngine else { return }
+        let start = orbitEngine.currentTime
+        let key = episode?.key
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self, self.isUsingAudioEngine, self.episode?.key == key, self.orbitEngine.isPlaying else { return }
+            guard abs(self.orbitEngine.currentTime - start) < 0.2 else { return } // moving: fine
+            if attempt == 0 {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                do {
+                    try self.orbitEngine.restart()
+                    self.watchForStall(attempt: 1)
+                } catch {
+                    self.switchToStandardPlayer()
+                }
+            } else {
+                self.switchToStandardPlayer()
+            }
+        }
+    }
+
+    /// Plays the current download through AVPlayer from the same position (no Smart Speed or
+    /// Voice Boost) after the audio engine failed to produce sound.
+    private func switchToStandardPlayer() {
+        guard isUsingAudioEngine, let episode, let local = episode.localFileURL else { return }
+        let position = orbitEngine.currentTime
+        orbitEngine.stop()
+        isUsingAudioEngine = false
+        let item = AVPlayerItem(url: local)
+        observeItem(item)
+        player.replaceCurrentItem(with: item)
+        player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player.playImmediately(atRate: speed)
+        currentTime = position
+        updateNowPlaying()
+        announce()
     }
 
     /// Reloads the current episode from the current position after a playback error.
@@ -460,6 +506,7 @@ final class AudioPlayer {
         }
         if isUsingAudioEngine {
             orbitEngine.seek(to: target)
+            if orbitEngine.isPlaying { watchForStall() }
             saveProgress()
             updateNowPlaying()
         } else {
@@ -876,6 +923,16 @@ final class AudioPlayer {
         }
         center.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skipBack)]
         center.skipBackwardCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated { self?.skip(by: -Self.skipBack) }
+            return .success
+        }
+        // Car steering-wheel and AirPods "next" / "previous" (double and triple tap) send track
+        // commands, not skips. Podcasts have no next track here, so they skip instead.
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated { self?.skip(by: Self.skipForward) }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
             MainActor.assumeIsolated { self?.skip(by: -Self.skipBack) }
             return .success
         }
