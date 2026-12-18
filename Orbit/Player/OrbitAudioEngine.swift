@@ -201,8 +201,13 @@ final class OrbitAudioEngine: @unchecked Sendable {
             // restart the node (and the engine if needed). While paused, iOS can stop the engine,
             // switch the output (AirPods, car) or drop queued audio, and resuming the old node
             // then reports "playing" while nothing is heard.
-            if hasStartedSinceSeek {
-                try seekAndStartLocked(to: lastKnownFrame)
+            if hasStartedSinceSeek, let file {
+                // Rewire to whatever output is current before restarting. Bluetooth headphones
+                // (AirPods) can switch output while paused without the engine noticing, and then
+                // it "plays" into the old output: the position moves but nothing is heard.
+                let frame = lastKnownFrame
+                rebuildGraphLocked(for: file.processingFormat)
+                try seekAndStartLocked(to: frame)
                 guard engine.isRunning else { throw URLError(.cannotLoadFromNetwork) }
                 notifyPlayingChangedLocked(true)
                 return
@@ -230,9 +235,9 @@ final class OrbitAudioEngine: @unchecked Sendable {
     /// but the position isn't moving (a stalled engine after a route change).
     func restart() throws {
         try queue.sync {
-            guard file != nil else { return }
+            guard let file else { return }
             let frame = currentFrameLocked()
-            if engine.isRunning { engine.stop() }
+            rebuildGraphLocked(for: file.processingFormat)
             try seekAndStartLocked(to: frame)
             notifyPlayingChangedLocked(true)
         }
@@ -311,6 +316,18 @@ final class OrbitAudioEngine: @unchecked Sendable {
         engine.prepare()
     }
 
+    /// Stops the engine and reconnects every node to the current output from scratch.
+    private func rebuildGraphLocked(for format: AVAudioFormat) {
+        playerNode.stop()
+        if engine.isRunning { engine.stop() }
+        engine.reset()
+        connectedFormat = nil
+        configureGraphLocked(for: format)
+        applyVoiceBoostLocked()
+        applyEffectiveRateLocked(force: true)
+        engine.mainMixerNode.outputVolume = outputVolume
+    }
+
     private func applyVoiceBoostLocked() {
         let nyquist = Float(fileSampleRate * 0.45)
 
@@ -361,9 +378,9 @@ final class OrbitAudioEngine: @unchecked Sendable {
         AudioUnitSetParameter(unit, kDynamicsProcessorParam_OverallGain, kAudioUnitScope_Global, 0, overallGain, 0)
     }
 
-    private func applyEffectiveRateLocked() {
+    private func applyEffectiveRateLocked(force: Bool = false) {
         let effective = min(3.0, max(0.5, baseSpeed))
-        if abs(timePitch.rate - effective) > 0.005 {
+        if force || abs(timePitch.rate - effective) > 0.005 {
             timePitch.rate = effective
         }
     }
