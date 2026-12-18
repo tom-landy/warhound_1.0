@@ -171,6 +171,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: Self.version)
+                    NavigationLink("Playback Log") { PlaybackLogView() }
                 }
             }
             .navigationTitle("Settings")

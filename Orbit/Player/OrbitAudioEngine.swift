@@ -238,6 +238,16 @@ final class OrbitAudioEngine: @unchecked Sendable {
         }
     }
 
+    /// Engine state for the playback log.
+    var diagnostics: String {
+        queue.sync {
+            let frame = currentFrameLocked()
+            return "engine running=\(engine.isRunning) node playing=\(playerNode.isPlaying) state playing=\(isPlayingState) "
+                + "t=\(String(format: "%.1f", Double(frame) / max(fileSampleRate, 1))) queued=\(scheduledBufferCount) "
+                + "eof=\(reachedEOF) cuts=\(cuts.count) vol=\(engine.mainMixerNode.outputVolume)"
+        }
+    }
+
     func pause() {
         queue.sync {
             guard isPlayingState || playerNode.isPlaying else { return }
@@ -698,6 +708,7 @@ final class OrbitAudioEngine: @unchecked Sendable {
     // MARK: - Hardware Route / Config Recovery
 
     private func handleConfigurationChange() {
+        Task { @MainActor in PlaybackLog.shared.add("engine configuration changed (output now \(PlaybackLog.route))") }
         queue.async { [weak self] in
             guard let self, let file = self.file else { return }
             let resumeFrame = self.currentFrameLocked()

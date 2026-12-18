@@ -381,6 +381,7 @@ final class AudioPlayer {
     }
 
     func resume() {
+        PlaybackLog.shared.add("resume: engine=\(isUsingAudioEngine) playedFlag=\(episode?.isPlayed ?? false) error=\(playbackError ?? "none") route=\(PlaybackLog.route)")
         if playbackError != nil {
             retryPlayback()
             return
@@ -393,12 +394,15 @@ final class AudioPlayer {
         if isUsingAudioEngine {
             do {
                 try orbitEngine.play()
+                PlaybackLog.shared.add("  after play: " + orbitEngine.diagnostics)
                 watchForStall()
             } catch {
+                PlaybackLog.shared.add("  engine play failed: \(error.localizedDescription)")
                 handlePlaybackFailure(error)
             }
         } else {
             player.playImmediately(atRate: speed)
+            PlaybackLog.shared.add("  standard player rate=\(player.rate) status=\(player.timeControlStatus.rawValue) item=\(player.currentItem?.status.rawValue ?? -1)")
         }
     }
 
@@ -412,7 +416,11 @@ final class AudioPlayer {
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(1500))
             guard let self, self.isUsingAudioEngine, self.episode?.key == key, self.orbitEngine.isPlaying else { return }
-            guard abs(self.orbitEngine.currentTime - start) < 0.2 else { return } // moving: fine
+            guard abs(self.orbitEngine.currentTime - start) < 0.2 else {  // moving: fine
+                PlaybackLog.shared.add("  check after 1.5 s: moving (\(self.orbitEngine.diagnostics))")
+                return
+            }
+            PlaybackLog.shared.add("  check after 1.5 s: STALLED, attempt \(attempt): \(self.orbitEngine.diagnostics)")
             if attempt == 0 {
                 try? AVAudioSession.sharedInstance().setActive(true)
                 do {
@@ -431,6 +439,7 @@ final class AudioPlayer {
     /// Voice Boost) after the audio engine failed to produce sound.
     private func switchToStandardPlayer() {
         guard isUsingAudioEngine, let episode, let local = episode.localFileURL else { return }
+        PlaybackLog.shared.add("  switching this episode to the standard player")
         let position = orbitEngine.currentTime
         orbitEngine.stop()
         isUsingAudioEngine = false
@@ -482,6 +491,7 @@ final class AudioPlayer {
     }
 
     func pause() {
+        PlaybackLog.shared.add("pause: engine=\(isUsingAudioEngine)")
         if isUsingAudioEngine {
             orbitEngine.pause()
             currentTime = orbitEngine.currentTime
@@ -773,6 +783,7 @@ final class AudioPlayer {
         guard !current || !isActivelyPlaying else { return false }
         let position = played || !position.isFinite ? 0 : max(0, position)
         guard episode.playbackPosition != position || episode.isPlayed != played else { return true }
+        if current { PlaybackLog.shared.add("iCloud sync moved the current episode to \(Int(position)) s, played=\(played)") }
         episode.playbackPosition = position
         episode.isPlayed = played
         if current {
@@ -889,6 +900,7 @@ final class AudioPlayer {
     private func handleInterruption(_ note: Notification) {
         guard let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+        PlaybackLog.shared.add("interruption \(type == .began ? "began" : "ended") options=\(note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)")
         switch type {
         case .began:
             wasPlayingBeforeInterruption = isPlaying || isActivelyPlaying
@@ -914,6 +926,7 @@ final class AudioPlayer {
     private func handleRouteChange(_ note: Notification) {
         guard let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else { return }
+        PlaybackLog.shared.add("output changed: reason=\(rawReason) now \(PlaybackLog.route)")
         if reason == .oldDeviceUnavailable, isPlaying || isActivelyPlaying {
             pause()
         }
@@ -922,15 +935,15 @@ final class AudioPlayer {
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { self?.resume() }
+            MainActor.assumeIsolated { PlaybackLog.shared.add("remote: play"); self?.resume() }
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { self?.pause() }
+            MainActor.assumeIsolated { PlaybackLog.shared.add("remote: pause"); self?.pause() }
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { self?.togglePlayPause() }
+            MainActor.assumeIsolated { PlaybackLog.shared.add("remote: toggle"); self?.togglePlayPause() }
             return .success
         }
         center.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skipForward)]
