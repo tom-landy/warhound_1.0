@@ -24,7 +24,22 @@ struct MiniPlayerView: View {
             .overlay(alignment: .bottom) { progressLine }
             .contentShape(Rectangle())
             .onTapGesture { player.showsFullPlayer = true }
-        return accessible(tapped, episode: episode)
+        return accessible(closable(tapped), episode: episode)
+    }
+
+    /// Swipe down to close the player; also in the long-press menu.
+    private func closable<Content: View>(_ content: Content) -> some View {
+        let swipe = DragGesture(minimumDistance: 20).onEnded { drag in
+            let t = drag.translation
+            if t.height > 40, abs(t.height) > abs(t.width) { player.closePlayer() }
+        }
+        return content
+            .gesture(swipe)
+            .contextMenu {
+                Button(role: .destructive) { player.closePlayer() } label: {
+                    Label("Close Player", systemImage: "xmark")
+                }
+            }
     }
 
     private func row(for episode: Episode) -> some View {
@@ -83,6 +98,7 @@ struct MiniPlayerView: View {
             .accessibilityAction(named: toggleName) { player.togglePlayPause() }
             .accessibilityAction(named: "Forward \(AudioPlayer.skipForwardSeconds) Seconds") { player.skip(by: AudioPlayer.skipForward) }
             .accessibilityAction(named: "Back \(AudioPlayer.skipBackSeconds) Seconds") { player.skip(by: -AudioPlayer.skipBack) }
+            .accessibilityAction(named: "Close Player") { player.closePlayer() }
     }
 
     /// Solid card washed with the theme colour and outlined in it, so it never reads as

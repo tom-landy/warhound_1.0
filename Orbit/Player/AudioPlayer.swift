@@ -454,6 +454,33 @@ final class AudioPlayer {
         announce()
     }
 
+    /// Stops playback and clears the player, so the mini player goes away until the next episode
+    /// is played. Progress is saved first.
+    func closePlayer() {
+        guard episode != nil else { return }
+        PlaybackLog.shared.add("close player")
+        pause()
+        if isUsingAudioEngine {
+            orbitEngine.stop()
+            isUsingAudioEngine = false
+        } else {
+            clearItemObservers()
+            player.replaceCurrentItem(with: nil)
+        }
+        episode = nil
+        isPlaying = false
+        isBuffering = false
+        playbackError = nil
+        currentTime = 0
+        duration = 0
+        chapters = []
+        silenceMap = nil
+        showsFullPlayer = false
+        UserDefaults.standard.removeObject(forKey: Self.lastEpisodeKey)
+        updateNowPlaying()
+        announce()
+    }
+
     /// Reloads the current episode from the current position after a playback error.
     func retryPlayback() {
         guard let episode else { return }

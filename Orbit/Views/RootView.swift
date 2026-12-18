@@ -170,16 +170,24 @@ extension RootView {
 private struct MiniPlayerInset: ViewModifier {
     @Environment(AudioPlayer.self) private var player
 
+    /// Room the mini player takes: 56 pt card plus its 4 pt gap, and a little breathing space.
+    private static let reserved: CGFloat = 72
+
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if player.episode != nil {
-                MiniPlayerView()
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 4)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        // The mini player floats over the screen, and every list and scroll view inside this
+        // tab, including pushed screens like Settings → Playback Log, gets that much extra room
+        // at the bottom, so its last rows can scroll up clear of the player.
+        content
+            .contentMargins(.bottom, player.episode != nil ? Self.reserved : 0, for: .scrollContent)
+            .overlay(alignment: .bottom) {
+                if player.episode != nil {
+                    MiniPlayerView()
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 4)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-        }
-        .animation(.snappy(duration: 0.25), value: player.episode?.key)
+            .animation(.snappy(duration: 0.25), value: player.episode?.key)
     }
 }
 
