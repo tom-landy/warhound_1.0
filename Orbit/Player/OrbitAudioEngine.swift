@@ -259,6 +259,9 @@ final class OrbitAudioEngine: @unchecked Sendable {
             flushPendingTimeLocked()
             stopTimerLocked()
             playerNode.pause()
+            // Stop sending (silent) audio too. While the engine keeps running, iOS treats Orbit
+            // as still playing, so AirPods and the car send "pause" when you press to resume.
+            engine.pause()
             isPlayingState = false
             notifyPlayingChangedLocked(false)
         }
@@ -693,18 +696,21 @@ final class OrbitAudioEngine: @unchecked Sendable {
 
     private func currentFrameLocked() -> AVAudioFramePosition {
         guard file != nil else { return 0 }
-        if hasStartedSinceSeek,
+        // Only trust the player's clock while the engine is actually running: once iOS has
+        // stopped it (headphones dropped out) the clock reads garbage, which once made a
+        // resume jump 22 minutes ahead. Otherwise use the last position known to be good.
+        if hasStartedSinceSeek, engine.isRunning,
            let renderTime = playerNode.lastRenderTime,
            renderTime.isSampleTimeValid,
            let playerTime = playerNode.playerTime(forNodeTime: renderTime) {
             let sample = max(0, playerTime.sampleTime)
-            var frame = baseFrame + sample
             // Map the node's sample count back to the file through what was scheduled,
-            // since Smart Speed skips pauses between segments.
-            if let segment = segments.last(where: { $0.sampleStart <= sample }) {
-                frame = segment.fileStart + min(sample - segment.sampleStart, segment.length)
+            // since Smart Speed skips pauses between segments. Nothing past the end of what
+            // was scheduled can have played.
+            guard let segment = segments.last(where: { $0.sampleStart <= sample }) else {
+                return max(0, min(lastKnownFrame, fileLength))
             }
-            frame = max(0, min(frame, fileLength))
+            let frame = max(0, min(segment.fileStart + min(sample - segment.sampleStart, segment.length), fileLength))
             lastKnownFrame = frame
             return frame
         }

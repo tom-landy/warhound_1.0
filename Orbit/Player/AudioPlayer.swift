@@ -495,6 +495,8 @@ final class AudioPlayer {
         if isUsingAudioEngine {
             orbitEngine.pause()
             currentTime = orbitEngine.currentTime
+            isPlaying = false
+            updateNowPlaying()
         } else {
             player.pause()
         }
@@ -939,7 +941,18 @@ final class AudioPlayer {
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
-            MainActor.assumeIsolated { PlaybackLog.shared.add("remote: pause"); self?.pause() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // If iOS still thinks Orbit is playing it sends "pause" for a press meant to
+                // resume. Paused already? Then the press can only mean play.
+                if self.isPlaying || self.isActivelyPlaying {
+                    PlaybackLog.shared.add("remote: pause")
+                    self.pause()
+                } else {
+                    PlaybackLog.shared.add("remote: pause while paused, resuming")
+                    self.resume()
+                }
+            }
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
