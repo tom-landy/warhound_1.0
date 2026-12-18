@@ -25,6 +25,9 @@ struct WidgetSnapshot: Codable {
     var accent: UInt32 = 0xF26A2A
     var accentTop: UInt32 = 0xFFB25C
     var accentBottom: UInt32 = 0xF2551D
+    /// Skip lengths chosen in the app (optional so older saved snapshots still read).
+    var skipBack: Int?
+    var skipForward: Int?
 
     static let sample = WidgetSnapshot(
         nowPlaying: WidgetEpisode(key: "s1", title: "Batch painting 40 knights", show: "Painted Armies",

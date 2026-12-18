@@ -126,18 +126,18 @@ struct NowPlayingWidgetView: View {
                 WidgetProgress(episode: episode, snapshot: snapshot, accent: accent)
                 HStack {
                     Button(intent: SkipBackIntent()) {
-                        Image(systemName: "gobackward.15").font(.title3)
+                        SkipIcon(seconds: snapshot.skipBack ?? SkipInterval.defaultBack, forward: false).font(.title3)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Back 15 Seconds")
+                    .accessibilityLabel("Back \(snapshot.skipBack ?? SkipInterval.defaultBack) Seconds")
                     Spacer()
                     playButton(size: 42)
                     Spacer()
                     Button(intent: SkipForwardIntent()) {
-                        Image(systemName: "goforward.30").font(.title3)
+                        SkipIcon(seconds: snapshot.skipForward ?? SkipInterval.defaultForward, forward: true).font(.title3)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Forward 30 Seconds")
+                    .accessibilityLabel("Forward \(snapshot.skipForward ?? SkipInterval.defaultForward) Seconds")
                 }
                 .foregroundStyle(.primary)
             }

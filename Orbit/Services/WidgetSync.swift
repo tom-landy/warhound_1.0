@@ -26,6 +26,8 @@ enum WidgetSync {
         var snapshot = WidgetSnapshot()
         snapshot.isPlaying = player.isPlaying
         snapshot.speed = player.speed
+        snapshot.skipBack = AudioPlayer.skipBackSeconds
+        snapshot.skipForward = AudioPlayer.skipForwardSeconds
         snapshot.updatedAt = .now
         snapshot.accent = theme.hexValues.base
         snapshot.accentTop = theme.hexValues.top

@@ -10,8 +10,25 @@ final class AudioPlayer {
     /// One player for the phone UI, CarPlay and the watch.
     static let shared = AudioPlayer()
     static let speeds: [Float] = [0.8, 1.0, 1.2, 1.5, 1.75, 2.0]
-    static let skipBack: TimeInterval = 15
-    static let skipForward: TimeInterval = 30
+    /// Skip lengths, chosen in Settings (7, 15, 20, 30 or 45 seconds).
+    static var skipBack: TimeInterval { TimeInterval(skipBackSeconds) }
+    static var skipForward: TimeInterval { TimeInterval(skipForwardSeconds) }
+    static var skipBackSeconds: Int {
+        let saved = UserDefaults.standard.integer(forKey: SkipInterval.backKey)
+        return SkipInterval.options.contains(saved) ? saved : SkipInterval.defaultBack
+    }
+    static var skipForwardSeconds: Int {
+        let saved = UserDefaults.standard.integer(forKey: SkipInterval.forwardKey)
+        return SkipInterval.options.contains(saved) ? saved : SkipInterval.defaultForward
+    }
+
+    /// Tells the Lock Screen, Control Centre, CarPlay and the watch the new skip lengths.
+    func applySkipIntervals() {
+        let center = MPRemoteCommandCenter.shared()
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skipForward)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skipBack)]
+        WidgetSync.schedule()
+    }
 
     private(set) var episode: Episode?
     private(set) var isPlaying = false

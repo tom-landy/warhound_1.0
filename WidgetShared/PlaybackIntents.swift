@@ -17,7 +17,7 @@ struct SkipForwardIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Skip Forward"
 
     func perform() async throws -> some IntentResult {
-        await IntentBridge.skip(30)
+        await IntentBridge.skipForward()
         return .result()
     }
 }
@@ -26,7 +26,7 @@ struct SkipBackIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Skip Back"
 
     func perform() async throws -> some IntentResult {
-        await IntentBridge.skip(-15)
+        await IntentBridge.skipBack()
         return .result()
     }
 }
@@ -49,7 +49,8 @@ struct PlayEpisodeIntent: AudioPlaybackIntent {
 enum IntentBridge {
     #if WIDGET_EXTENSION
     static func toggle() async {}
-    static func skip(_ seconds: Double) async {}
+    static func skipForward() async {}
+    static func skipBack() async {}
     static func play(_ key: String) async {}
     #else
     @MainActor static func toggle() async {
@@ -57,8 +58,12 @@ enum IntentBridge {
         AudioPlayer.shared.togglePlayPause()
     }
 
-    @MainActor static func skip(_ seconds: Double) async {
-        AudioPlayer.shared.skip(by: seconds)
+    @MainActor static func skipForward() async {
+        AudioPlayer.shared.skip(by: AudioPlayer.skipForward)
+    }
+
+    @MainActor static func skipBack() async {
+        AudioPlayer.shared.skip(by: -AudioPlayer.skipBack)
     }
 
     @MainActor static func play(_ key: String) async {

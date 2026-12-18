@@ -10,6 +10,8 @@ struct SettingsView: View {
     @AppStorage(DownloadManager.wifiOnlyKey) private var wifiOnly = true
     @AppStorage(DownloadManager.removePlayedKey) private var removePlayed = true
     @AppStorage(DownloadManager.keepPerShowKey) private var keepPerShow = 3
+    @AppStorage(SkipInterval.backKey) private var skipBack = SkipInterval.defaultBack
+    @AppStorage(SkipInterval.forwardKey) private var skipForward = SkipInterval.defaultForward
     @AppStorage(VoiceBoost.storageKey) private var voiceBoost: VoiceBoost = .off
     @AppStorage(SmartSpeed.storageKey) private var smartSpeed: SmartSpeed = .off
     @Environment(\.modelContext) private var context
@@ -63,6 +65,19 @@ struct SettingsView: View {
                     Text("Colour")
                 } footer: {
                     Text("Also changes the app icon on the Home Screen.")
+                }
+
+                Section {
+                    Picker("Skip Back", selection: $skipBack) {
+                        ForEach(SkipInterval.options, id: \.self) { Text("\($0) seconds").tag($0) }
+                    }
+                    Picker("Skip Forward", selection: $skipForward) {
+                        ForEach(SkipInterval.options, id: \.self) { Text("\($0) seconds").tag($0) }
+                    }
+                } header: {
+                    Text("Skip Buttons")
+                } footer: {
+                    Text("Used by the player, Lock Screen, CarPlay, widgets, your Apple Watch, and next and previous on AirPods and in the car.")
                 }
 
                 Section {
@@ -169,6 +184,8 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showsImport) { ImportView() }
             .onChange(of: keepPerShow) { FeedService.keepLatestDownloaded(context: context) }
+            .onChange(of: skipBack) { AudioPlayer.shared.applySkipIntervals() }
+            .onChange(of: skipForward) { AudioPlayer.shared.applySkipIntervals() }
             .onChange(of: voiceBoost) { _, new in AudioPlayer.shared.applyDefaultVoiceBoost(new) }
             .onChange(of: smartSpeed) { _, new in AudioPlayer.shared.applyDefaultSmartSpeed(new) }
             .task(id: subscriptions.count) { exportURL = OPML.exportFile(subscriptions) }

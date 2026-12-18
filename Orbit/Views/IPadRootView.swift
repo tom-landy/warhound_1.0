@@ -190,9 +190,9 @@ private struct NowPlayingCard: View {
                     if !large { SpeedMenuButton().foregroundStyle(.secondary) }
                     Spacer()
                     Button { player.skip(by: -AudioPlayer.skipBack) } label: {
-                        Image(systemName: "gobackward.15").font(.title2).frame(width: 44, height: 44)
+                        SkipIcon(seconds: AudioPlayer.skipBackSeconds, forward: false).font(.title2).frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel("Back 15 Seconds")
+                    .accessibilityLabel("Back \(AudioPlayer.skipBackSeconds) Seconds")
                     Spacer()
                     Button { player.togglePlayPause() } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -205,9 +205,9 @@ private struct NowPlayingCard: View {
                     .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                     Spacer()
                     Button { player.skip(by: AudioPlayer.skipForward) } label: {
-                        Image(systemName: "goforward.30").font(.title2).frame(width: 44, height: 44)
+                        SkipIcon(seconds: AudioPlayer.skipForwardSeconds, forward: true).font(.title2).frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel("Forward 30 Seconds")
+                    .accessibilityLabel("Forward \(AudioPlayer.skipForwardSeconds) Seconds")
                     Spacer()
                     if !large { SleepMenuButton().foregroundStyle(.secondary) }
                 }

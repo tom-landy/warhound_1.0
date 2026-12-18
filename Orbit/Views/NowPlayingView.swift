@@ -99,9 +99,9 @@ struct NowPlayingView: View {
         HStack {
             Spacer()
             Button { player.skip(by: -AudioPlayer.skipBack) } label: {
-                Image(systemName: "gobackward.15").font(.system(size: min(skipSize, 48), weight: .medium))
+                SkipIcon(seconds: AudioPlayer.skipBackSeconds, forward: false).font(.system(size: min(skipSize, 48), weight: .medium))
             }
-            .accessibilityLabel("Back 15 seconds")
+            .accessibilityLabel("Back \(AudioPlayer.skipBackSeconds) seconds")
             Spacer()
             Button { player.togglePlayPause() } label: {
                 ZStack {
@@ -120,9 +120,9 @@ struct NowPlayingView: View {
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Spacer()
             Button { player.skip(by: AudioPlayer.skipForward) } label: {
-                Image(systemName: "goforward.30").font(.system(size: min(skipSize, 48), weight: .medium))
+                SkipIcon(seconds: AudioPlayer.skipForwardSeconds, forward: true).font(.system(size: min(skipSize, 48), weight: .medium))
             }
-            .accessibilityLabel("Forward 30 seconds")
+            .accessibilityLabel("Forward \(AudioPlayer.skipForwardSeconds) seconds")
             Spacer()
         }
         .buttonStyle(.plain)

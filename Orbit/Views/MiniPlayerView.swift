@@ -52,7 +52,7 @@ struct MiniPlayerView: View {
             Button {
                 player.skip(by: AudioPlayer.skipForward)
             } label: {
-                Image(systemName: "goforward.30")
+                SkipIcon(seconds: AudioPlayer.skipForwardSeconds, forward: true)
                     .font(.title3)
                     .frame(width: 40, height: 40)
             }
@@ -81,8 +81,8 @@ struct MiniPlayerView: View {
             .accessibilityHint("Opens the player")
             .accessibilityAction { player.showsFullPlayer = true }
             .accessibilityAction(named: toggleName) { player.togglePlayPause() }
-            .accessibilityAction(named: "Forward 30 Seconds") { player.skip(by: AudioPlayer.skipForward) }
-            .accessibilityAction(named: "Back 15 Seconds") { player.skip(by: -AudioPlayer.skipBack) }
+            .accessibilityAction(named: "Forward \(AudioPlayer.skipForwardSeconds) Seconds") { player.skip(by: AudioPlayer.skipForward) }
+            .accessibilityAction(named: "Back \(AudioPlayer.skipBackSeconds) Seconds") { player.skip(by: -AudioPlayer.skipBack) }
     }
 
     /// Solid card washed with the theme colour and outlined in it, so it never reads as

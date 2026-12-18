@@ -389,6 +389,6 @@ struct OrbitShortcuts: AppShortcutsProvider {
                     shortTitle: "Download New", systemImageName: "arrow.down.circle")
         AppShortcut(intent: SkipForwardIntent(),
                     phrases: ["Skip forward in \(.applicationName)"],
-                    shortTitle: "Skip Forward", systemImageName: "goforward.30")
+                    shortTitle: "Skip Forward", systemImageName: "goforward")
     }
 }
