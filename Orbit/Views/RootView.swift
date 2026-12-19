@@ -51,7 +51,7 @@ struct RootView: View {
         }
         .sheet(isPresented: Binding(get: { demoSheet != nil }, set: { if !$0 { demoSheet = nil } })) {
             NavigationStack {
-                if demoSheet == "stats" { StatsView() } else { WidgetGalleryView() }
+                if demoSheet == "stats" { StatsView() } else if demoSheet == "tips" { TipJarScreen() } else { WidgetGalleryView() }
             }
         }
         .sheet(isPresented: $showsUpNext) { UpNextView() }
@@ -86,6 +86,7 @@ struct RootView: View {
                 if UserDefaults.standard.bool(forKey: "demoImport") { importRequest = ImportRequest() }
                 if UserDefaults.standard.bool(forKey: "demoStats") { demoSheet = "stats" }
                 if UserDefaults.standard.bool(forKey: "demoWidgets") { demoSheet = "widgets" }
+                if UserDefaults.standard.bool(forKey: "demoTips") { demoSheet = "tips" }
                 if UserDefaults.standard.bool(forKey: "demoLandscape"),
                    let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
                     scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))

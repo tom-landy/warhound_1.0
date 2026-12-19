@@ -81,13 +81,59 @@ final class TipJar {
     }
 }
 
+/// The tips on their own screen: used for demo screenshots (`-demo -demoTips YES`), which
+/// App Review asks for with each tip.
+struct TipJarScreen: View {
+    var body: some View {
+        NavigationStack {
+            List { TipJarSection() }
+                .navigationTitle("Support Orbit")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
 /// Settings section: four tip buttons with prices from the App Store, in the person's currency.
 struct TipJarSection: View {
     @State private var tips = TipJar.shared
 
+    /// Sample rows for demo screenshots, where the App Store isn't reachable.
+    private static let demoRows: [(id: String, price: String)] = [
+        ("com.warhound.orbit.tip.coffee", "£2.99"),
+        ("com.warhound.orbit.tip.lunch", "£9.99"),
+        ("com.warhound.orbit.tip.dinner", "£19.99"),
+        ("com.warhound.orbit.tip.patron", "£99.99"),
+    ]
+
+    @ViewBuilder
+    private func tipRow(id: String, price: String, busy: Bool) -> some View {
+        let label = TipJar.label(for: id)
+        HStack(spacing: 12) {
+            Image(systemName: label.icon)
+                .frame(width: 28)
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label.title).foregroundStyle(.primary)
+                Text(label.detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if busy {
+                ProgressView()
+            } else {
+                Text(price)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.tint)
+            }
+        }
+    }
+
     var body: some View {
         Section {
-            if tips.products.isEmpty {
+            if DemoData.isActive {
+                ForEach(Self.demoRows, id: \.id) { row in
+                    Button {} label: { tipRow(id: row.id, price: row.price, busy: false) }
+                }
+            } else if tips.products.isEmpty {
                 if tips.loadFailed {
                     Text("Tips aren't available right now.")
                         .foregroundStyle(.secondary)
@@ -100,23 +146,7 @@ struct TipJarSection: View {
                 Button {
                     Task { await tips.buy(product) }
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: label.icon)
-                            .frame(width: 28)
-                            .foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(label.title).foregroundStyle(.primary)
-                            Text(label.detail).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if tips.purchasing == product.id {
-                            ProgressView()
-                        } else {
-                            Text(product.displayPrice)
-                                .font(.subheadline.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.tint)
-                        }
-                    }
+                    tipRow(id: product.id, price: product.displayPrice, busy: tips.purchasing == product.id)
                 }
                 .disabled(tips.purchasing != nil)
                 .accessibilityLabel("Tip \(label.title), \(product.displayPrice)")
@@ -128,7 +158,7 @@ struct TipJarSection: View {
                  ? "Thank you for supporting Orbit. Tips are optional and unlock nothing: every feature is free."
                  : "Orbit is free with no ads or tracking. If you enjoy it, a tip helps keep it going. Tips are optional and unlock nothing.")
         }
-        .task { await tips.load() }
+        .task { if !DemoData.isActive { await tips.load() } }
         .alert("Thank you!", isPresented: $tips.justThanked) {
             Button("OK", role: .cancel) {}
         } message: {

@@ -166,6 +166,7 @@ jobs:
           store_shoot "$UDID" iphone-6-stats -demoTab library -demoStats YES -appearance dark
           store_shoot "$UDID" iphone-7-themes -demoTab settings -appearance light -accentTheme teal
           store_shoot "$UDID" iphone-8-latest-light -demoTab latest -appearance light
+          store_shoot "$UDID" iphone-9-tips -demoTab settings -demoTips YES -appearance light
           xcrun simctl shutdown "$UDID" || true
           sips --resampleWidth 590 *.png >/dev/null
           # iPad 13-inch (2064x2752): captures both docs/screenshots and full-res docs/appstore
