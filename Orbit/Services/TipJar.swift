@@ -155,8 +155,8 @@ struct TipJarSection: View {
             Text("Support Orbit")
         } footer: {
             Text(tips.tipCount > 0
-                 ? "Thank you for supporting Orbit. Tips are optional and unlock nothing: every feature is free."
-                 : "Orbit is free with no ads or tracking. If you enjoy it, a tip helps keep it going. Tips are optional and unlock nothing.")
+                 ? "Thank you for supporting Orbit. All features are included for free. Tips are optional and unlock no features."
+                 : "Orbit has no ads or tracking. All features are included for free. Tips are optional and unlock no features.")
         }
         .task { if !DemoData.isActive { await tips.load() } }
         .alert("Thank you!", isPresented: $tips.justThanked) {
