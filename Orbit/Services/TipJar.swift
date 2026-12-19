@@ -114,7 +114,8 @@ struct TipJarSection: View {
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 1) {
                 Text(label.title).foregroundStyle(.primary)
-                Text(label.detail).font(.caption).foregroundStyle(.secondary)
+                // An explicit grey: plain .secondary inside a Button picks up the tint colour.
+                Text(label.detail).font(.caption).foregroundStyle(Color(uiColor: .secondaryLabel))
             }
             Spacer()
             if busy {
