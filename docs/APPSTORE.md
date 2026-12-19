@@ -180,10 +180,10 @@ Four consumable tips in Settings → Support Orbit. They unlock nothing.
 
 | Reference name | Product ID | Price | Display name | Description |
 |---|---|---|---|---|
-| Tip – Coffee | `com.warhound.orbit.tip.coffee` | £2.99 | Coffee | A small thank you for Orbit. |
-| Tip – Lunch | `com.warhound.orbit.tip.lunch` | £9.99 | Lunch | Helps keep Orbit going. |
-| Tip – Dinner | `com.warhound.orbit.tip.dinner` | £19.99 | Dinner | Helps fund new features. |
-| Tip – Patron | `com.warhound.orbit.tip.patron` | £99.99 | Patron | A huge thank you for Orbit. |
+| Tip – Coffee | `com.warhound.orbit.tip.coffee` | £2.99 | Coffee | Buy the developer a coffee |
+| Tip – Lunch | `com.warhound.orbit.tip.lunch` | £9.99 | Lunch | Buy the developer lunch |
+| Tip – Dinner | `com.warhound.orbit.tip.dinner` | £19.99 | Dinner | Treat the developer to dinner |
+| Tip – Patron | `com.warhound.orbit.tip.patron` | £99.99 | Patron | Backs Orbit for the long haul |
 
 The product IDs must match exactly: the app asks the App Store for these four.
 App Privacy stays "Data Not Collected": Apple handles payment; Orbit receives no personal data.

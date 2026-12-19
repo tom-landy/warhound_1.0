@@ -73,10 +73,10 @@ final class TipJar {
     /// Friendly name and line for each tip, matched by product ID.
     static func label(for id: String) -> (title: String, detail: String, icon: String) {
         switch id {
-        case "com.warhound.orbit.tip.coffee": ("Coffee", "A small thank you", "cup.and.saucer")
-        case "com.warhound.orbit.tip.lunch": ("Lunch", "Keeps the lights on", "takeoutbag.and.cup.and.straw")
-        case "com.warhound.orbit.tip.dinner": ("Dinner", "Funds a new feature", "fork.knife")
-        default: ("Patron", "A huge thank you", "star")
+        case "com.warhound.orbit.tip.coffee": ("Coffee", "Buy the developer a coffee", "cup.and.saucer")
+        case "com.warhound.orbit.tip.lunch": ("Lunch", "Buy the developer lunch", "takeoutbag.and.cup.and.straw")
+        case "com.warhound.orbit.tip.dinner": ("Dinner", "Treat the developer to dinner", "fork.knife")
+        default: ("Patron", "Backs Orbit for the long haul", "star")
         }
     }
 }
