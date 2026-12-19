@@ -36,6 +36,7 @@ struct OrbitApp: App {
             DownloadManager.shared.cleanUp()
             AudioPlayer.shared.restoreLastEpisode()
         }
+        TipJar.shared.start()
     }
 
     var body: some Scene {

@@ -171,3 +171,20 @@ Contact details: your name, phone, email. Sign-in required: **No**.
 - [ ] Price: Free (Pricing and Availability)
 - [ ] Build selected under the version
 - [ ] Review notes pasted
+
+---
+
+## 10. Tips (In-App Purchases, from 1.2)
+
+Four consumable tips in Settings → Support Orbit. They unlock nothing.
+
+| Reference name | Product ID | Price | Display name | Description |
+|---|---|---|---|---|
+| Tip – Coffee | `com.warhound.orbit.tip.coffee` | £2.99 | Coffee | A small thank you for Orbit. |
+| Tip – Lunch | `com.warhound.orbit.tip.lunch` | £9.99 | Lunch | Helps keep Orbit going. |
+| Tip – Dinner | `com.warhound.orbit.tip.dinner` | £19.99 | Dinner | Helps fund new features. |
+| Tip – Patron | `com.warhound.orbit.tip.patron` | £99.99 | Patron | A huge thank you for Orbit. |
+
+The product IDs must match exactly: the app asks the App Store for these four.
+App Privacy stays "Data Not Collected": Apple handles payment; Orbit receives no personal data.
+Review note for each: "Optional tip. Consumable, unlocks no content or features."
